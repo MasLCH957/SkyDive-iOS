@@ -58,6 +58,7 @@ struct SettingsPage: View {
             }
             SettingsVoice()
             FlightSection {
+                KeyboardChoice()
                 DisclosureGroup { Text(ActionButton.steps) } label: {
                     FlightRow(title: "Action button", note: "Start a call with one press", icon: "button.programmable", hue: .sky)
                 }
@@ -157,6 +158,53 @@ private struct Status: View {
         } else {
             row.accessibilityElement(children: .combine)
         }
+    }
+}
+
+private struct KeyboardChoice: View {
+    @AppStorage(TypingLayout.preference) private var selected = TypingLayout.defaultID
+    @State private var choosing = false
+    @State private var query = ""
+
+    var body: some View {
+        Button { choosing = true } label: {
+            FlightRow(title: "Keyboard", note: LocalizedStringKey(TypingLayout.selected(selected).name),
+                      icon: "keyboard", hue: .sky) { RowArrow() }
+        }
+        .buttonStyle(RowButton()).accessibilityIdentifier("flight.keyboard")
+        .sheet(isPresented: $choosing, onDismiss: { query = "" }) {
+            NavigationStack {
+                List {
+                    Section {
+                        choice(.screen)
+                    } footer: {
+                        Text("Taps the keys you see. Slower, but works in any language.")
+                    }
+                    Section("Match your iPhone’s keyboard") {
+                        ForEach(TypingLayout.layouts.filter {
+                            query.isEmpty || $0.name.localizedStandardContains(query) || $0.id.hasPrefix(query.lowercased())
+                        }) { choice($0) }
+                    }
+                }
+                .navigationTitle("Keyboard")
+                .searchable(text: $query, prompt: "Find a layout")
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { choosing = false } } }
+            }
+        }
+    }
+
+    private func choice(_ layout: TypingLayout) -> some View {
+        Button {
+            selected = layout.id
+            choosing = false
+        } label: {
+            HStack {
+                Text(verbatim: layout.name).foregroundStyle(.primary)
+                Spacer()
+                if layout.id == selected { Image(systemName: "checkmark") }
+            }
+        }
+        .accessibilityAddTraits(layout.id == selected ? .isSelected : [])
     }
 }
 

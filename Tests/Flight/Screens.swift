@@ -15,6 +15,13 @@ import Foundation
     }
 
     static func main() async throws {
+        let info = [NSLocalizedDescriptionKey: "private sample"]
+        func diagnostic(_ domain: String, _ code: Int) -> String? {
+            Media.streamDiagnostic(NSError(domain: domain, code: code, userInfo: info), domain: "screen", userStopped: -1)
+        }
+        check(diagnostic("screen", -1) == nil, "owner stop is not a failure")
+        check(diagnostic("screen", -2) == "SCStream -2", "screen error keeps only its code")
+        check(diagnostic("private domain", -1) == "other stream error -1", "same code from another domain")
         poses()
         plans()
         pictures()

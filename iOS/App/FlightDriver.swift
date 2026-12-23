@@ -191,7 +191,8 @@ final class FlightDriver:@unchecked Sendable {
     /// Sends one gesture at once. The session follows the foreground app beside
     /// this and refuses commands meant for a previous one. Never sent twice.
     func issue(_ input:Gesture,app:String?=nil,before:TimeInterval)async ->Delivery {
-        guard FlightPolicy.supports(input) else {return .changed}
+        let layout = TypingLayout.current
+        guard FlightPolicy.supports(input, layout: layout) else {return .changed}
         return await serial { [self] in
             guard !stopped,let d=link.device,ProcessInfo.processInfo.systemUptime<before else {return .changed}
             let p:UnsafeMutablePointer<CChar>?
@@ -205,7 +206,9 @@ final class FlightDriver:@unchecked Sendable {
             case let .drag(x,y,a,b,t):
                 let from=spot(CGPoint(x:x,y:y)),to=spot(CGPoint(x:a,y:b))
                 p=rr_device_swipe(d,from.x,from.y,to.x,to.y,UInt32(t*1000))
-            case let .text(text):p=rr_device_type(d,text)
+            case let .text(text):
+                guard let strokes = layout.strokes(for: text) else { return .changed }
+                p = strokes.withUnsafeBufferPointer { rr_device_type_layout(d, $0.baseAddress, $0.count) }
             case .enter:p=rr_device_type(d,"\n")
             case .erase:p=rr_device_type(d,"\u{8}")
             case .home:p=rr_device_button(d,"home")
