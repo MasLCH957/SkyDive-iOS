@@ -27,7 +27,7 @@ jobs:
           rustup default 1.95.0
       - name: Install Metal Toolchain
         run: xcodebuild -downloadComponent MetalToolchain || true
-        - name: Prepare sources
+      - name: Prepare sources
         run: FLIGHT_FETCH_LOCKED=1 bash Tools/prepare.sh
       - name: Build unsigned app
         run: |
