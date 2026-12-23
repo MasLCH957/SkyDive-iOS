@@ -1,0 +1,47 @@
+name: Free sideload build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ios-build:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare build tools
+        run: |
+          brew install xcodegen
+          if ! command -v rustup >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup-init.sh
+            sh /tmp/rustup-init.sh -y --profile minimal --no-modify-path
+          fi
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Install Rust toolchain
+        run: |
+          rustup toolchain install 1.95.0
+          rustup target add --toolchain 1.95.0 aarch64-apple-ios
+          rustup default 1.95.0
+      - name: Prepare sources
+        run: FLIGHT_FETCH_LOCKED=1 bash Tools/prepare.sh
+      - name: Build unsigned app
+        run: |
+          cd build/TestFlight/src
+          xcodebuild -project MobileDive.xcodeproj -scheme MobileDive \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath "$GITHUB_WORKSPACE/build/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Package unsigned IPA
+        run: |
+          app=$(find build/DerivedData/Build/Products -name 'MobileDive.app' -maxdepth 3 | head -1)
+          echo "app: $app"
+          test -n "$app"
+          ls "$app/PlugIns" 2>/dev/null || echo "no PlugIns"
+          mkdir -p build/Payload
+          cp -R "$app" build/Payload/
+          cd build && zip -qry mobile-dive-unsigned.ipa Payload
+          ls -lh mobile-dive-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-mobile-dive
+          path: build/mobile-dive-unsigned.ipa
+          if-no-files-found: error
