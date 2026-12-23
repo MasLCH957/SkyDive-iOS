@@ -126,6 +126,23 @@ import XCTest
         button(app,"flight.connect")
         XCTAssertFalse(app.buttons["flight.start"].exists)
     }
+    func testKeyboardChoice() {
+        let app = open("--test-paired", "--test-signed-in")
+        button(app, "flight.settings").tap()
+        button(app, "flight.keyboard").tap()
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.tap()
+        search.typeText("Turkish")
+        button(app, "Turkish Q (PC)")
+        capture(app, "keyboard-search")
+        button(app, "Turkish Q (PC)").tap()
+        XCTAssertTrue(button(app, "flight.keyboard").label.contains("Turkish Q (PC)"))
+        button(app, "flight.keyboard").tap()
+        button(app, "On-screen keyboard").tap()
+        XCTAssertTrue(button(app, "flight.keyboard").label.contains("On-screen keyboard"))
+    }
+
     /// The choice, what it means and the model behind it have to agree.
     func testChoosingYourAI() {
         let app = open("--test-paired", "--test-signed-in")
