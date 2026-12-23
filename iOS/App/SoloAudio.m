@@ -2,7 +2,8 @@
 #import "SoloAudio.h"
 #import <mach/mach_time.h>
 
-enum { Rate = 48000, Packet = Rate / 100, Capacity = Packet * 12 };
+// Keep a 333 ms capture burst plus some headroom for pending packets.
+enum { Rate = 48000, Packet = Rate / 100, Capacity = Packet * 48 };
 
 // A GCD capture queue can migrate between threads. WebRTC's audio device
 // requires one stable delivery thread, even on successive recording starts.
