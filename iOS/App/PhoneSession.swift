@@ -432,7 +432,7 @@ private final class LiveEvents: NSObject, RTCDataChannelDelegate {
         }
         var fragments=[String]()
         let entryView=scene.view
-        for update in actions {
+        for (index,update) in actions.enumerated() {
             try Task.checkCancellation()
             guard let id=update["command_id"] as? String, !id.isEmpty, id.utf8.count<1024 else {throw GlideError("Please start a new session.")}
             if let earlier=receipts[id] {try report(earlier);continue}
@@ -515,7 +515,19 @@ private final class LiveEvents: NSObject, RTCDataChannelDelegate {
             if !ok {
                 counters["fail-"+kind+"-"+cause,default:0]+=1
                 if kind != "confirm" && kind != "move" && cause != "checking" && cause != "waiting" {onStep?(.failed)}
-                if packet.arrival >= fenceAt { fence() }
+                if packet.arrival >= fenceAt {
+                    // A virtual move outside the picture did not change the screen.
+                    // Only an adjacent, new click can try again from an empty cursor.
+                    // Decoding it still requires both axes and a current frame.
+                    if kind == "move", cause == "bounds", !cursor.holding,
+                       index+1 < actions.count,
+                       let nextID=actions[index+1]["command_id"] as? String,
+                       nextID != id, receipts[nextID] == nil,
+                       let next=actions[index+1]["command"] as? [String:Any],
+                       next["type"] as? String == "computer.click" {
+                        cursor=cursor.idle
+                    } else {fence()}
+                }
             }
             let receipt=PilotReceipt.result(id:id,success:ok,elapsed:now-origin)
             receipts[id]=receipt
