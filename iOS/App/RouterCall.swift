@@ -688,14 +688,14 @@ final class RouterEars: @unchecked Sendable {
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
-        lock.withLock { self.request = request; latest = ""; latestAt = 0 }
+        lock.withLock { self.request = request; self.latest = ""; self.latestAt = 0 }
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             guard let self else { return }
             if let result {
                 let text = result.bestTranscription.formattedString
                 let changed = lock.withLock { () -> Bool in
-                    guard text != latest else { return false }
-                    latest = text; latestAt = ProcessInfo.processInfo.systemUptime
+                    guard text != self.latest else { return false }
+                    self.latest = text; self.latestAt = ProcessInfo.processInfo.systemUptime
                     return true
                 }
                 if result.isFinal {
@@ -706,16 +706,16 @@ final class RouterEars: @unchecked Sendable {
             }
             if error != nil {
                 // Recognition tasks end on their own; start a fresh one.
-                let wasClosed = lock.withLock { closed }
+                let wasClosed = lock.withLock { self.closed }
                 if !wasClosed { restart() }
             }
         }
     }
     private func endpoint() {
         let due = lock.withLock { () -> String? in
-            guard !closed, !latest.isEmpty, latestAt > 0,
-                  ProcessInfo.processInfo.systemUptime - latestAt > 0.9 else { return nil }
-            return latest
+            guard !self.closed, !self.latest.isEmpty, self.latestAt > 0,
+                  ProcessInfo.processInfo.systemUptime - self.latestAt > 0.9 else { return nil }
+            return self.latest
         }
         if let due { finish(due) }
     }
@@ -726,8 +726,8 @@ final class RouterEars: @unchecked Sendable {
     }
     private func restart() {
         task?.cancel(); task = nil
-        lock.withLock { request?.endAudio(); request = nil; latest = ""; latestAt = 0 }
-        let wasClosed = lock.withLock { closed }
+        lock.withLock { self.request?.endAudio(); self.request = nil; self.latest = ""; self.latestAt = 0 }
+        let wasClosed = lock.withLock { self.closed }
         if !wasClosed { start() }
     }
     func send(_ sound: Data) {
