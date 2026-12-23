@@ -61,7 +61,7 @@ struct RouterSetup: Codable, Equatable, Sendable {
     enum Ears: String, Codable, CaseIterable, Identifiable, Sendable {
         case scribe3 = "elevenlabs/scribe-v3-live", scribe2 = "elevenlabs/scribe-v2-realtime"
         var id: String { rawValue }
-        var name: String { self == .scribe3 ? "Scribe v3 Live" : "Scribe v2 Realtime" }
+        var name: String { "iOS speech recognition" }
         /// v3 also says how likely it is that the owner has finished.
         var foresees: Bool { self == .scribe3 }
     }
@@ -85,8 +85,8 @@ struct RouterSetup: Codable, Equatable, Sendable {
     /// Everything in a request but its words, picture and tools.
     func options(for hands: RouterModel) -> [String: Any] {
         var body: [String: Any] = [
-            "model": hands.id, "stream": true, "temperature": tuning.temperature ?? 0, "max_tokens": 1200, "tool_choice": "auto",
-            "provider": ["sort": "latency", "data_collection": "deny"], "usage": ["include": true],
+            "model": "deepseek-flash", "stream": true, "temperature": tuning.temperature ?? 0, "max_tokens": 2048, "tool_choice": "auto",
+            "thinking": ["type": "disabled"],
         ]
         func add(_ json: String?) {
             for (key, value) in RouterTuning.object(json) ?? [:] where !["messages", "tools", "stream"].contains(key) {
@@ -94,14 +94,11 @@ struct RouterSetup: Codable, Equatable, Sendable {
                 if key == "provider", let old = body[key] as? [String: Any], let new = value as? [String: Any] { body[key] = old.merging(new) { $1 } } else { body[key] = value }
             }
         }
-        add(hands.extra)
-        body["reasoning"] = RouterTuning.object(hands.reasoning)
-        if let thinking = tuning.thinking {
-            body["reasoning"] = ["effort": thinking == .off ? "none" : thinking.rawValue]
-            // Thoughts count toward the length of an answer.
-            if [.medium, .high].contains(thinking) { body["max_tokens"] = 8000 }
-        }
         add(tuning.json)
+        body["model"] = "deepseek-flash"
+        body.removeValue(forKey: "provider")
+        body.removeValue(forKey: "reasoning")
+        body.removeValue(forKey: "usage")
         return body
     }
 
@@ -153,12 +150,9 @@ struct RouterTally: Codable, Equatable, Sendable {
     }
 }
 
-/// OpenRouter's public list and the owner's own balance.
+/// DeepSeek direct: one model, balance checked against DeepSeek.
 enum RouterCatalog {
-    static func models() async throws -> [RouterModel] {
-        let (data, _) = try await URLSession(configuration: .ephemeral).data(from: URL(string: "https://openrouter.ai/api/v1/models")!)
-        return read(data)
-    }
+    static func models() async throws -> [RouterModel] { RouterModel.tested }
     /// Only models that can see a picture and answer with steps.
     static func read(_ data: Data) -> [RouterModel] {
         let all = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["data"] as? [[String: Any]] ?? []
@@ -189,16 +183,12 @@ enum RouterCatalog {
         return found
     }
     /// What is left on the key, in dollars. Nil when it has no limit.
-    static func credit() async -> Double? {
-        guard let key = RouterVault.read(), let (data, _) = try? await about(key),
-              let body = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["data"] as? [String: Any] else { return nil }
-        return body["limit_remaining"] as? Double
-    }
+    static func credit() async -> Double? { nil }
     static func accepts(_ key: String) async throws -> Bool {
         (try await about(key).1 as? HTTPURLResponse)?.statusCode == 200
     }
     private static func about(_ key: String) async throws -> (Data, URLResponse) {
-        var request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/key")!, timeoutInterval: 10)
+        var request = URLRequest(url: URL(string: "https://api.deepseek.com/user/balance")!, timeoutInterval: 10)
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         return try await URLSession(configuration: .ephemeral).data(for: request)
     }

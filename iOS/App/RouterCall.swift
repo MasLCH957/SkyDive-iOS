@@ -1,9 +1,11 @@
+import AVFoundation
 import CoreGraphics
 import Foundation
+import Speech
 
 /// A call without one live model. Streaming speech recognition listens, and a
-/// fast vision model does the steps. Both run through the owner's OpenRouter
-/// account. Each step sees only the newest screen, so an old one can't mislead it.
+/// fast vision model does the steps. Speech is iOS on-device recognition;
+/// the model is DeepSeek direct. Each step sees only the newest screen, so an old one can't mislead it.
 @MainActor final class RouterCall: PhoneCall {
     private let microphone = LiveVoice(rate: 16_000)
     var voice: any VoiceInput { microphone }
@@ -69,7 +71,7 @@ import Foundation
     // MARK: Line
 
     func connect(account: GlideAccount, capture: PhoneCapture, earlier: String?) async throws {
-        guard let key = RouterVault.read() else { throw GlideError.account("Connect OpenRouter first.") }
+        guard let key = RouterVault.read() else { throw GlideError.account("Connect DeepSeek first.") }
         self.key = key
         self.capture = capture
         history.removeAll { $0["role"] as? String == "system" }
@@ -106,7 +108,7 @@ import Foundation
                 errors += 1
                 if let fault = error as? FlightFault {
                     if !greeted || failures > 4 { mayRejoin = ears.mayRetry; throw fault }
-                } else if !greeted, failures > 1 { throw FlightFault.service("Couldn’t reach OpenRouter.", by: "OpenRouter") }
+                } else if !greeted, failures > 1 { throw FlightFault.service("Couldn’t reach DeepSeek.", by: "DeepSeek") }
                 onTrouble?("ears \(failures)")
                 try await Task.sleep(for: .milliseconds(200 * failures * failures))
             }
@@ -524,11 +526,10 @@ import Foundation
     /// With `watch`, a screen that moves on ends this with `Moved`, so a new
     /// picture can go out at once instead of an answer to an old one.
     private func ask(_ messages: [[String: Any]], watch: Bool) throws -> AsyncThrowingStream<Piece, Error> {
-        var request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/chat/completions")!, timeoutInterval: 20)
+        var request = URLRequest(url: URL(string: "https://api.deepseek.com/chat/completions")!, timeoutInterval: 20)
         request.httpMethod = "POST"
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.setValue("Mobile Dive", forHTTPHeaderField: "X-Title")
         request.networkServiceType = .responsiveData
         request.httpBody = try JSONSerialization.data(withJSONObject: setup.body(messages, hands: hands, folds: capture?.pose?.folds == true))
         let looked = seen, started = now, sent = request
@@ -584,7 +585,7 @@ import Foundation
         return try await withThrowingTaskGroup(of: (URLSession.AsyncBytes, URLResponse).self) { group in
             group.addTask { try await http.bytes(for: request, delegate: meter) }
             group.addTask {
-                try await Task.sleep(for: .seconds(2.2))
+                try await Task.sleep(for: .seconds(6))
                 return try await http.bytes(for: request, delegate: meter)
             }
             defer { group.cancelAll() }
@@ -596,18 +597,18 @@ import Foundation
         let status: Int
         var fault: FlightFault {
             switch status {
-            case 400: .service("The model turned down its settings. Look under Your AI, Advanced.", by: "OpenRouter")
-            case 401: .account("OpenRouter didn’t accept the saved key. Connect it again.", at: "OpenRouter")
-            case 404: .service("No service on OpenRouter runs this model with these settings.", by: "OpenRouter")
-            case 402: .service("Your OpenRouter credit has run out.", by: "OpenRouter")
-            case 403: .service("This OpenRouter key isn’t allowed to use the model.", by: "OpenRouter")
-            default: FlightFault.service("OpenRouter couldn’t do that step.", by: "OpenRouter").traced("HTTP \(status)")
+            case 400: .service("DeepSeek turned down the request settings.", by: "DeepSeek")
+            case 401: .account("DeepSeek didn’t accept the saved key. Connect it again.", at: "DeepSeek")
+            case 404: .service("DeepSeek has no such model or endpoint.", by: "DeepSeek")
+            case 402: .service("Your DeepSeek balance has run out.", by: "DeepSeek")
+            case 403: .service("This DeepSeek key isn’t allowed to use the model.", by: "DeepSeek")
+            default: FlightFault.service("DeepSeek couldn’t do that step.", by: "DeepSeek").traced("HTTP \(status)")
             }
         }
     }
     /// Opens the connection before the first request needs it.
     private func warm() {
-        var request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/key")!, timeoutInterval: 8)
+        var request = URLRequest(url: URL(string: "https://api.deepseek.com/user/balance")!, timeoutInterval: 8)
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         let http = http
         Task.detached { _ = try? await http.data(for: request) }
@@ -644,71 +645,128 @@ final class Meter: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     }
 }
 
-/// Streaming speech recognition: words while the owner talks, and a sentence
-/// about half a second after they stop.
+/// Streaming speech recognition with iOS itself (no cloud ASR account).
+/// Partial words while the owner talks; a sentence is final after about
+/// 0.9s without new words. Chinese first, English fallback.
 final class RouterEars: @unchecked Sendable {
     struct Words: Sendable { let text: String; let final: Bool; let finished: Double }
-    private static let settings = "&audio_format=pcm_16000&commit_strategy=vad&vad_silence_threshold_secs=0.45&min_silence_duration_ms=100&filter_background_audio=true"
-    private let socket: URLSessionWebSocketTask
-    private let session = URLSession(configuration: .ephemeral)
     private(set) var mayRetry = true
+    private let lock = NSLock()
+    private var recognizer: SFSpeechRecognizer?
+    private var request: SFSpeechAudioBufferRecognitionRequest?
+    private var task: SFSpeechRecognitionTask?
+    private var buffer = [Words]()
+    private var waiting: CheckedContinuation<Words?, Error>?
+    private var closed = false
+    private var latest = ""
+    private var latestAt = 0.0
+    private var timer: Task<Void, Never>?
+    private let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
 
     init(key: String, model: RouterSetup.Ears) {
-        var request = URLRequest(url: URL(string: "wss://openrouter.ai/api/alpha/realtime?model=" + model.rawValue + Self.settings)!, timeoutInterval: 20)
-        request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
-        request.setValue("Mobile Dive", forHTTPHeaderField: "X-Title")
-        socket = session.webSocketTask(with: request)
-        socket.maximumMessageSize = 1 << 20
+        recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+            ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
     }
     func open() async throws {
-        socket.resume()
-        while true {
-            let event = try await receive()
-            if event["message_type"] as? String == "session_started" { return }
-            if (event["message_type"] as? String ?? "").contains("error") { throw FlightFault.service("OpenRouter turned down speech recognition.", by: "OpenRouter") }
+        let status = await withCheckedContinuation { reply in
+            SFSpeechRecognizer.requestAuthorization { reply.resume(returning: $0) }
+        }
+        guard status == .authorized, let recognizer, recognizer.isAvailable else {
+            mayRetry = false
+            throw GlideError.account("Allow Speech Recognition for Mobile Dive in Settings → Privacy & Security.")
+        }
+        start()
+        timer = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(150))
+                self?.endpoint()
+            }
         }
     }
+    private func start() {
+        guard let recognizer else { return }
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+        lock.withLock { self.request = request; latest = ""; latestAt = 0 }
+        task = recognizer.recognitionTask(with: request) { [weak self] result, error in
+            guard let self else { return }
+            if let result {
+                let text = result.bestTranscription.formattedString
+                let changed = lock.withLock { () -> Bool in
+                    guard text != latest else { return false }
+                    latest = text; latestAt = ProcessInfo.processInfo.systemUptime
+                    return true
+                }
+                if result.isFinal {
+                    finish(text)
+                } else if changed, !text.isEmpty {
+                    emit(Words(text: text, final: false, finished: 0.6))
+                }
+            }
+            if error != nil {
+                // Recognition tasks end on their own; start a fresh one.
+                let wasClosed = lock.withLock { closed }
+                if !wasClosed { restart() }
+            }
+        }
+    }
+    private func endpoint() {
+        let due = lock.withLock { () -> String? in
+            guard !closed, !latest.isEmpty, latestAt > 0,
+                  ProcessInfo.processInfo.systemUptime - latestAt > 0.9 else { return nil }
+            return latest
+        }
+        if let due { finish(due) }
+    }
+    private func finish(_ text: String) {
+        let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        restart()
+        if !words.isEmpty { emit(Words(text: words, final: true, finished: 1)) }
+    }
+    private func restart() {
+        task?.cancel(); task = nil
+        lock.withLock { request?.endAudio(); request = nil; latest = ""; latestAt = 0 }
+        let wasClosed = lock.withLock { closed }
+        if !wasClosed { start() }
+    }
     func send(_ sound: Data) {
-        socket.send(.string("{\"message_type\":\"input_audio_chunk\",\"commit\":false,\"sample_rate\":16000,\"audio_base_64\":\"" + sound.base64EncodedString() + "\"}")) { _ in }
+        let request = lock.withLock { self.request }
+        guard let request, sound.count >= 2 else { return }
+        let frames = AVAudioFrameCount(sound.count / 2)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames),
+              let channel = buffer.floatChannelData?[0] else { return }
+        buffer.frameLength = frames
+        sound.withUnsafeBytes { raw in
+            for (index, sample) in raw.bindMemory(to: Int16.self).enumerated() {
+                channel[index] = Float(Int16(littleEndian: sample)) / 32768
+            }
+        }
+        request.append(buffer)
     }
     /// Nil when the line was closed on purpose.
     func next() async throws -> Words? {
-        while true {
-            let event = try await receive()
-            let text = event["text"] as? String ?? ""
-            switch event["message_type"] as? String {
-            case "partial_transcript": return Words(text: text, final: false, finished: event["turn_probability"] as? Double ?? 0)
-            case "committed_transcript", "committed_transcript_with_timestamps": return Words(text: text, final: true, finished: 1)
-            case "session_time_limit_exceeded": throw URLError(.networkConnectionLost)
-            default: continue
+        try await withCheckedThrowingContinuation { reply in
+            lock.withLock {
+                if !buffer.isEmpty { reply.resume(returning: buffer.removeFirst()) }
+                else if closed { reply.resume(returning: nil) }
+                else { waiting = reply }
             }
         }
     }
-    private func receive() async throws -> [String: Any] {
-        do {
-            while true {
-                try Task.checkCancellation()
-                let data: Data
-                switch try await socket.receive() {
-                case .string(let text): data = Data(text.utf8)
-                case .data(let bytes): data = bytes
-                @unknown default: continue
-                }
-                if let event = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] { return event }
-            }
-        } catch {
-            if error is CancellationError { throw error }
-            switch (socket.response as? HTTPURLResponse)?.statusCode {
-            case 401: mayRetry = false; throw GlideError.account("OpenRouter didn’t accept the saved key. Connect it again.")
-            case 402: mayRetry = false; throw FlightFault.service("Your OpenRouter credit is too low. A call needs about $1 to start.", by: "OpenRouter")
-            case 403: mayRetry = false; throw FlightFault.service("This OpenRouter key isn’t allowed to use live speech.", by: "OpenRouter")
-            case 429: throw FlightFault.service("OpenRouter is busy. Wait a minute and try again.", by: "OpenRouter")
-            default: throw error
-            }
+    private func emit(_ words: Words) {
+        lock.withLock {
+            if let waiting { self.waiting = nil; waiting.resume(returning: words) }
+            else { buffer.append(words) }
         }
     }
     func close() {
-        socket.cancel(with: .normalClosure, reason: nil)
-        session.invalidateAndCancel()
+        timer?.cancel(); timer = nil
+        task?.cancel(); task = nil
+        lock.withLock {
+            closed = true
+            request?.endAudio(); request = nil
+            if let waiting { self.waiting = nil; waiting.resume(returning: nil) }
+        }
     }
 }

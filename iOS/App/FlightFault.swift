@@ -67,11 +67,11 @@ extension FlightFault {
         message: "iOS needs your approval to add Mobile Dive Local. It only connects this iPhone to itself.",
         steps: ["Tap Try again, then Allow, and enter your passcode.",
                 "On a work or school iPhone, an administrator may block VPNs."])
-    static let vpnStart = Self(code: 21, title: "The local VPN didn’t start",
-        message: "Another VPN or a VPN rule may be holding the connection.",
-        steps: ["In Settings → General → VPN & Device Management, disconnect other VPNs.",
-                "Turn off Connect On Demand for any VPN that keeps coming back.",
-                "Tap Try again."])
+    static let vpnStart = Self(code: 21, title: "Open LocalDevVPN first",
+        message: "This build has no built-in tunnel. It needs an external local VPN returning 10.7.0.1 to this iPhone.",
+        steps: ["Open LocalDevVPN and tap Connect (Device IP 10.7.0.1).",
+                "Come back to Mobile Dive and tap Try again.",
+                "If another VPN is connected instead, disconnect it first."])
     static let vpnLost = Self(code: 22, title: "The local VPN stopped",
         message: "Something turned off Mobile Dive Local while it was in use. That’s usually another VPN reconnecting.",
         steps: ["Turn off Connect On Demand for your other VPN, or disconnect it for now.",
