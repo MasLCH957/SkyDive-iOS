@@ -25,7 +25,9 @@ jobs:
           rustup toolchain install 1.95.0
           rustup target add --toolchain 1.95.0 aarch64-apple-ios
           rustup default 1.95.0
-      - name: Prepare sources
+      - name: Install Metal Toolchain
+        run: xcodebuild -downloadComponent MetalToolchain || true
+        - name: Prepare sources
         run: FLIGHT_FETCH_LOCKED=1 bash Tools/prepare.sh
       - name: Build unsigned app
         run: |
