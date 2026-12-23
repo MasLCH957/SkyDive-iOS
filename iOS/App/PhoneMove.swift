@@ -70,9 +70,8 @@ enum PhoneMove: Equatable {
             let slip = abs(v - y) > abs(u - x) ? (v > y ? 0.0115 : -0.0115) : 0
             return .gestures([.drag(x, y, u, min(max(v + slip, 0), 0.999), 0.4)])
         case "type_text":
-            guard let steps = typing(body["text"] as? String ?? "") else {
-                return .refused("This text cannot be typed with the selected layout. Tap the visible keyboard keys and candidates instead.")
-            }
+            let text = body["text"] as? String ?? ""
+            guard let steps = typing(text) else { return .refused(TypingLayout.current.refusal(plain(text))) }
             let send = (body["submit"] as? Bool) == true
             guard !steps.isEmpty || send else { return .refused("There was no text.") }
             return .gestures(steps + (send ? [.enter] : []))
@@ -159,14 +158,19 @@ enum PhoneMove: Equatable {
         return LaunchName.valid(name) && name.split(separator: " ").count <= 3 ? name : nil
     }
 
-    /// Keep each gesture within the 128-byte wire limit, without splitting a grapheme.
-    static func typing(_ text: String, layout: TypingLayout = .current) -> [Gesture]? {
+    /// Models like curly quotes and long dashes. Few keyboards have them.
+    static func plain(_ text: String) -> String {
         var plain = text
         for (fancy, simple) in ["\u{2018}": "'", "\u{2019}": "'", "\u{201C}": "\"", "\u{201D}": "\"", "\u{2013}": "-", "\u{2014}": "-",
                                 "\u{2026}": "...", "\u{00A0}": " ", "\r\n": "\n"] {
             plain = plain.replacingOccurrences(of: fancy, with: simple)
         }
-        return FlightPolicy.textSteps(plain, layout: layout, allowReturn: true)
+        return plain
+    }
+
+    /// Keep each gesture within the 128-byte wire limit, without splitting a grapheme.
+    static func typing(_ text: String, layout: TypingLayout = .current) -> [Gesture]? {
+        FlightPolicy.textSteps(plain(text), layout: layout, allowReturn: true)
     }
 
     static func manual(pixels: Bool, folds: Bool) -> String {

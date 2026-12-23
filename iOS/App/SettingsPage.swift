@@ -178,9 +178,9 @@ private struct KeyboardChoice: View {
                     Section {
                         choice(.screen)
                     } footer: {
-                        Text("Use visible keys and suggestions for any keyboard, including Chinese, Japanese and Korean.")
+                        Text("Taps the keys you see. Slower, but works in any language.")
                     }
-                    Section("Match the active hardware layout on your iPhone") {
+                    Section("Match your iPhone’s keyboard") {
                         ForEach(TypingLayout.layouts.filter {
                             query.isEmpty || $0.name.localizedStandardContains(query) || $0.id.hasPrefix(query.lowercased())
                         }) { choice($0) }

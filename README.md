@@ -43,13 +43,11 @@ ScreenCaptureKit captures the screen and microphone. WebRTC connects directly to
 - **Setup** requires Developer Mode. If it’s missing, waiting to pair in Mobile Dive may make it appear, and pairing with Xcode once is the known way. Recovery worked on a previously prepared phone. First use on a never-paired phone is unverified.
 - **Cellular** needs Airplane Mode for a moment when a session starts, because iOS opens controls only on Wi-Fi or offline. The session keeps working after cellular returns.
 - **VPNs** run one at a time on iOS. Mobile Dive uses yours if it can return `10.7.0.1` to this iPhone. Otherwise the local VPN replaces it until the session ends.
-- **Controls** work in unlocked portrait mode. On iPhone Duo they’re meant to follow whichever screen is lit, open or closed. That is new and not yet confirmed on a real Duo. A call ends after 2 minutes without a request. Choose a keyboard before starting a call. Ambiguous names, iOS restrictions and Skydive refusals can prevent individual actions.
+- **Controls** work in unlocked portrait mode. On iPhone Duo they’re meant to follow whichever screen is lit, open or closed. That is new and not yet confirmed on a real Duo. A call ends after 2 minutes without a request. Ambiguous names, iOS restrictions and Skydive refusals can prevent individual actions.
 
 ### Typing in other languages
 
-In **Mobile Dive → Settings → Keyboard**, select the active iPhone hardware layout. The default is **US**. For Turkish, choose **Turkish Q (PC)**, **Turkish Q (Legacy)** or **Turkish F**. Keep the matching layout active. Mobile Dive sends keystrokes without using the clipboard.
-
-For keyboards that use conversion candidates, such as Japanese or Chinese, choose **On-screen keyboard**. The assistant taps visible keys and suggestions. This also works as a fallback for missing characters or layouts. It depends on the keyboard being visible and the assistant recognizing its keys. The 134 bundled hardware maps come from [Unicode CLDR](https://github.com/unicode-org/cldr/tree/release-43/keyboards/osx). They may differ from the current iPhone layout.
+Mobile Dive types on a US keyboard. If your iPhone uses another one, choose it in **Settings → Keyboard**. There are 115, checked against the layouts in iOS 27.2 but not yet on a real iPhone. For Chinese, Japanese, Korean or anything else, choose **On-screen keyboard**, which taps the keys it sees.
 
 [Architecture and device tests](Docs/Architecture.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE) · [Licenses and credits](NOTICE)
 

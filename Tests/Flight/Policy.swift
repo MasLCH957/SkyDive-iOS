@@ -18,7 +18,7 @@ import Foundation
         }
         let us = TypingLayout.selected(TypingLayout.defaultID)
         let turkishQ = TypingLayout.selected("tr-t-k0-osx-qwerty-var")
-        precondition(TypingLayout.layouts.count == 134)
+        precondition(TypingLayout.layouts.count == 115)
         for layout in TypingLayout.layouts {
             precondition(layout.strokes(for: " ") != nil, layout.name)
             for (letter, codes) in layout.keys {
@@ -36,7 +36,7 @@ import Foundation
         precondition(TypingLayout.selected("tr-t-k0-osx").strokes(for: "iı") == [0x16, 0x15])
         precondition(us.strokes(for: "e\u{301}") == [0x208, 0x08])
         for (locale, letter, key) in [("de","z",28), ("fr","q",4), ("el","α",4), ("ar","ش",4),
-                                      ("ru","ф",4), ("he","א",23), ("hi","क",14), ("th","ก",7)] {
+                                      ("ru","ф",4), ("he","א",23), ("uk","ф",4), ("th","ก",7)] {
             let layout = TypingLayout.selected(locale + "-t-k0-osx")
             precondition(layout.strokes(for: letter) == [UInt16(key)], locale)
         }

@@ -34,9 +34,18 @@ struct TypingLayout: Decodable, Identifiable, Sendable {
         return result.isEmpty ? nil : result
     }
 
+    /// Goes into the prompt, so it stays short.
     var instructions: String {
-        let fallback = "Tap the visible keyboard keys and conversion candidates. Check the result before submitting. If the keyboard is hidden, ask the owner to show it."
-        if id == Self.screen.id { return "For text entry, use only the on-screen keyboard. " + fallback }
-        return "The selected hardware layout is \(name). If typing fails or needs an input method, use the on-screen keyboard. " + fallback
+        if id == Self.screen.id {
+            return "To type, tap the keys and suggestions of the keyboard on screen. If none shows, ask the owner to open it."
+        }
+        return (id == Self.defaultID ? "" : "Text is typed on a \(name) keyboard. ") + "If text can't be typed, tap its keys on the keyboard on screen."
+    }
+    /// Why a text wasn't typed. Nothing is typed unless all of it can be.
+    func refusal(_ text: String) -> String {
+        let missing = text.precomposedStringWithCanonicalMapping.filter { $0 != "\n" && strokes(for: String($0)) == nil }
+        guard !missing.isEmpty else { return "This text can't be typed." }
+        let letters = missing.prefix(6).map(String.init).joined(separator: " ")
+        return "Nothing was typed. The \(name) keyboard doesn't have \(letters). Use plain letters if that is just as good, or tap the keys on screen."
     }
 }

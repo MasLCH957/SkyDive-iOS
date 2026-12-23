@@ -3,6 +3,8 @@
 
     python3 Tools/keyboard-layouts.py /path/to/cldr/keyboards/osx
 
+Then run Tools/keyboard-check.swift, which leaves out what iOS does differently.
+
 Source: https://github.com/unicode-org/cldr/tree/release-43/keyboards/osx
 Keep the release's unicode-license.txt alongside the output as Unicode-License.txt.
 """

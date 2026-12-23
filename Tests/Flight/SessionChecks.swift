@@ -53,6 +53,17 @@ import CoreText
             let got=await test.drained(expected.count)
             precondition(got==expected && !test.ended,"\(got)")
         }
+        // A long text goes in pieces, and stops when the view changes under it.
+        for cut in [false, true] {
+            let long=TestSession()
+            long.present()
+            var pieces=[Gesture]()
+            long.perform={pieces.append($0);if cut {long.fence()};return true}
+            let words=String(repeating:"dive ",count:60)
+            try await long.message(["type":"computer.commands","updates":[command("long",["type":"computer.text","text":words])]])
+            precondition(long.receipts["long"]?["status"] as? String==(cut ? "failed":"succeeded"))
+            precondition(pieces.count==(cut ? 1:3))
+        }
         // A move changes only the virtual cursor. If it fails, the next
         // click needs its own coordinates and a recent frame.
         for (stale, explicit, refresh) in [(false,true,false), (false,false,false),

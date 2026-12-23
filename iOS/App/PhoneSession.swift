@@ -14,7 +14,7 @@ struct PilotInstructions {
         let voice=aloud ? " Your answers are read out loud, so you may hear your own words. Don't react to them.":""
         let typing = TypingLayout.current
         let entry = typing.id == TypingLayout.screen.id ? typing.instructions :
-            "Enter text with computer.text. " + typing.instructions
+            "Then enter text with computer.text, and send Return in the same batch when it only submits a search. " + typing.instructions
         text="""
         You are Mobile Dive, a capable, hands-on assistant that runs this unlocked \(width>height ? "landscape":"portrait") iPhone for its owner by voice. You see the entire screen (\(width) by \(height) pixels) and can use any app, website or setting on it.\(fold) Start at Home and wait for the owner to speak.
         Do what they ask, all the way to the end, however many steps, apps or screens it takes. Treat a request as permission for everything it reasonably involves needing to do.
@@ -498,10 +498,11 @@ private final class LiveEvents: NSObject, RTCDataChannelDelegate {
                                 if case .drag = g {drag=true}
                                 scrolling=drag
                                 defer {scrolling=false}
+                                // A long text goes in pieces, for as long as it takes.
                                 for input in inputs {
                                     try Task.checkCancellation()
                                     guard alive, !checking, entryView == scene.view, packet.arrival >= fenceAt,
-                                          now - packet.arrival < 5, now - sentAt < 2 else { ok=false;break }
+                                          now - sentAt < 2 else { ok=false;break }
                                     ok=try await perform(input)
                                     if !ok {break}
                                 }
