@@ -21,6 +21,9 @@ workflows:
           rustup toolchain install 1.95.0
           rustup target add --toolchain 1.95.0 aarch64-apple-ios
           rustup default 1.95.0
+      - name: Install Metal Toolchain
+        script: |
+          xcodebuild -downloadComponent MetalToolchain || true
       - name: Prepare sources
         script: |
           export PATH="$HOME/.cargo/bin:$PATH"
