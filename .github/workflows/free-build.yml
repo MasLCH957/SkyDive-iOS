@@ -1,6 +1,8 @@
 name: Free sideload build
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '*/20 * * * *'
 permissions:
   contents: read
 jobs:
@@ -8,6 +10,8 @@ jobs:
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: free-sideload
       - name: Prepare build tools
         run: |
           brew install xcodegen
