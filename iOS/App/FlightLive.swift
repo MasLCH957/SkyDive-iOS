@@ -152,13 +152,19 @@ import AVFAudio
     }
     @discardableResult func reply(_ words:String)->Bool {
         guard phase == .live else {return false}
+        let lifted = pausedCall
         if pausedCall {
             // A voice stop can be lifted by typing a task; a manual Pause
             // (or anything else holding the pause) cannot.
             guard session?.stoppedByVoice == true else {return false}
             pausedCall=false
         }
-        guard session?.say(words)==true else {return false}
+        guard session?.say(words)==true else {
+            // Delivery failed: keep showing the pause if the call is still
+            // holding it, instead of a Resume button that would do nothing.
+            if lifted { pausedCall = session?.stoppedByVoice ?? false }
+            return false
+        }
         askedAt=now
         voice.stop()
         goBack()
@@ -883,7 +889,7 @@ import AVFAudio
         if command.navigation {arriving=deadline}
         let sent=await driver.issue(command,app:requested,before:deadline)
         try check(id)
-        guard sent == .sent else {arriving=0;rejected+=1;return sent == .uncertain ? .uncertain : .notSent}
+        guard sent == .sent else {arriving=0;rejected+=1;return sent == .uncertain ? GestureReceipt.uncertain : GestureReceipt.notSent}
         events+=1
         if case .tap=command {tapped=now;taps+=1;latencies.append(Int(1000*(now-origin)))}
         guard command.navigation else {return .sent}

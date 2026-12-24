@@ -443,8 +443,8 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                 }
             }
             try await stream.startCapture()
-            captureStartedAt = ProcessInfo.processInfo.systemUptime
             guard stage == .starting else { try? await stream.stopCapture(); return }
+            captureStartedAt = ProcessInfo.processInfo.systemUptime
             while stage == .starting {
                 if latestFrame != nil && lastAudioAt > 0 {
                     stage = .live

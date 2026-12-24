@@ -69,17 +69,21 @@ enum DevLog {
         // Keys and bearer tokens never reach the log.
         var out = text
         for marker in ["sk-", "sk_", "AIza", "gsk_", "Bearer "] {
-            var search = out.startIndex
-            while let range = out.range(of: marker, range: search..<out.endIndex) {
+            var offset = 0
+            while offset < out.count {
+                guard let start = out.index(out.startIndex, offsetBy: offset, limitedBy: out.endIndex),
+                      let range = out.range(of: marker, range: start..<out.endIndex) else { break }
                 let tail = out[range.upperBound...]
                 let secret = tail.prefix { !$0.isWhitespace && $0 != "\"" && $0 != "'" && $0 != "," }
                 if secret.count >= 8 {
+                    let next = out.distance(from: out.startIndex, to: range.upperBound) + secret.count
                     out.replaceSubrange(range.upperBound..<out.index(range.upperBound, offsetBy: secret.count), with: "***")
-                    search = out.index(range.upperBound, offsetBy: 3)
+                    // Continue after the replacement, using a fresh index.
+                    offset = next - secret.count + 3
                 } else {
                     // A short lookalike ("sk-" in prose) must not stop later
                     // real keys in the same line from being redacted.
-                    search = range.upperBound
+                    offset = out.distance(from: out.startIndex, to: range.upperBound)
                 }
             }
         }
