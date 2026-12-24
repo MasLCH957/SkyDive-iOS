@@ -39,13 +39,13 @@ struct TypingLayout: Decodable, Identifiable, Sendable {
         if id == Self.screen.id {
             return "To type, tap the keys and suggestions of the keyboard on screen. If none shows, ask the owner to open it."
         }
-        return (id == Self.defaultID ? "" : "Text is typed on a \(name) keyboard. ") + "If text can't be typed, tap its keys on the keyboard on screen."
+        return (id == Self.defaultID ? "" : "Text is typed on a \(name) keyboard. ") + "Chinese characters cannot be typed directly: type their pinyin letters with type_text, then tap the exact word once in the candidate row above the keyboard and check the field. Never tap the predictive suggestion bar before typing, and never tap it repeatedly. If no candidates appear, tap the text field, make sure the Chinese keyboard is showing, and type the pinyin again."
     }
     /// Why a text wasn't typed. Nothing is typed unless all of it can be.
     func refusal(_ text: String) -> String {
         let missing = text.precomposedStringWithCanonicalMapping.filter { $0 != "\n" && strokes(for: String($0)) == nil }
         guard !missing.isEmpty else { return "This text can't be typed." }
         let letters = missing.prefix(6).map(String.init).joined(separator: " ")
-        return "Nothing was typed. The \(name) keyboard doesn't have \(letters). Use plain letters if that is just as good, or tap the keys on screen."
+        return "Nothing was typed. The \(name) keyboard doesn't have \(letters). For Chinese, type the pinyin letters with type_text instead, then tap the exact word once in the candidate row above the keyboard. Do not tap the predictive suggestion bar repeatedly."
     }
 }

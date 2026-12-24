@@ -503,7 +503,7 @@ import Speech
     /// `step` is when the last step was sent, if the picture is to show its result.
     private func picture(after step: Double? = nil) async -> [String: Any]? {
         guard let capture, let image = capture.latestFrame, ScreenFrame.hasContrast(image) else { return nil }
-        let view = view, side = setup.tuning.side ?? 1024
+        let view = view, side = setup.pictureSide
         guard let photo = await Task.detached(priority: .userInitiated, operation: { ScreenPatch.photo(image, tall: side) }).value else { return nil }
         shown = (image, view, (Double(photo.width), Double(photo.height)))
         counters["pictures", default: 0] += 1
