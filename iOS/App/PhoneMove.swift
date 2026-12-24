@@ -211,7 +211,7 @@ enum PhoneMove: Equatable {
             tool("scroll", "Show more of a page or list. down shows what is further down.",
                  ["direction": choice(["down", "up", "left", "right"]), "amount": choice(["little", "half", "page"]),
                   "y": number("where the list is, if it doesn't fill the screen, " + down)], needs: ["direction", "amount"]),
-            tool("type_text", "Type plain text into the focused field.",
+            tool("type_text", "Type plain text into the focused field. For Chinese, type pinyin letters here, then tap the exact word in the candidate row.",
                  ["text": words("what to type"), "submit": ["type": "boolean", "description": "press Return afterwards"]], needs: ["text"]),
             tool("open_app", "Open or switch to an installed app by its name on the Home Screen, from anywhere. The stopwatch and timers are in Clock.", ["name": words("the app's name")], needs: ["name"]),
             tool("press", "Press a button. back goes to the previous page. search opens Spotlight.",

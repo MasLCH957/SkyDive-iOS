@@ -66,6 +66,9 @@ struct RouterSetup: Codable, Equatable, Sendable {
         var foresees: Bool { self == .scribe3 }
     }
     var hands: RouterModel
+    /// Speed/accuracy place. One DeepSeek model serves all three, so the
+    /// place is stored itself instead of being read off the model.
+    var pace: Preset?
     var ears = Ears.scribe3
     /// Think as soon as the owner seems to have finished, and open a named app
     /// while they are still talking.
@@ -123,11 +126,14 @@ struct RouterSetup: Codable, Equatable, Sendable {
     }
 
     /// Three places between fast and careful.
-    enum Preset: Int, CaseIterable, Identifiable, Sendable {
+    enum Preset: Int, CaseIterable, Identifiable, Codable, Sendable {
         case fastest, balanced, careful
         var id: Int { rawValue }
     }
-    var preset: Preset? { Preset.allCases.first { $0.model.id == hands.id } }
+    var preset: Preset? { pace ?? .fastest }
+    /// Longest side of the screenshot sent to the model: smaller is
+    /// faster, bigger is easier to read. Advanced tuning still wins.
+    var pictureSide: Int { tuning.side ?? [768, 1024, 1280][(preset ?? .fastest).rawValue] }
 }
 
 /// The last call, in numbers only. Shown to its owner, kept on this phone.

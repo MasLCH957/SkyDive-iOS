@@ -34,7 +34,7 @@ enum RouterProbe {
 
     static func run(_ setup: RouterSetup) async -> Outcome {
         guard let key = RouterVault.read() else { return .failed("Connect DeepSeek first.") }
-        guard let image = keypad().cgImage, let photo = ScreenPatch.photo(image, tall: setup.tuning.side ?? 1024) else { return .missed }
+        guard let image = keypad().cgImage, let photo = ScreenPatch.photo(image, tall: setup.pictureSide) else { return .missed }
         let hands = setup.fitted, size = (Double(photo.width), Double(photo.height))
         var body = setup.body([["role": "user", "content": [
             ["type": "text", "text": "Tap the 6." + (hands.pixels ? " The screen now, \(photo.width) by \(photo.height) pixels:" : " The screen now:")],

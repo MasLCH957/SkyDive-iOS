@@ -108,7 +108,7 @@ private struct Tradeoff: View {
     private var place: Binding<Double> {
         Binding(get: { Double((setup.preset ?? .balanced).rawValue) }, set: { value in
             guard let preset = RouterSetup.Preset(rawValue: Int(value.rounded())), preset != setup.preset else { return }
-            setup.hands = preset.model
+            setup.pace = preset
         })
     }
     var body: some View {
