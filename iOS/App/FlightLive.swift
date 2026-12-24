@@ -10,7 +10,9 @@ import AVFAudio
     private let desk = NoticeDesk()
     private lazy var notices = SessionNotices.local(desk) { [weak self] words in self?.speak(words) }
     private lazy var voice = SpokenReply(microphone)
-    private func speak(_ words:String){if phase == .live,!pausedCall {voice.say(words)}}
+    /// A manual pause mutes replies; a voice stop still lets the stop
+    /// confirmation be read out, because the mic stays open for "继续".
+    private func speak(_ words:String){if phase == .live,!pausedCall || session?.stoppedByVoice == true {voice.say(words)}}
     func togglePause(){
         guard phase == .live else {return}
         pausedCall.toggle()
@@ -149,7 +151,14 @@ import AVFAudio
         desk.withdraw()
     }
     @discardableResult func reply(_ words:String)->Bool {
-        guard phase == .live,!pausedCall,session?.say(words)==true else {return false}
+        guard phase == .live else {return false}
+        if pausedCall {
+            // A voice stop can be lifted by typing a task; a manual Pause
+            // (or anything else holding the pause) cannot.
+            guard session?.stoppedByVoice == true else {return false}
+            pausedCall=false
+        }
+        guard session?.say(words)==true else {return false}
         askedAt=now
         voice.stop()
         goBack()
@@ -843,22 +852,22 @@ import AVFAudio
         if now-lastAudit>3 {audit("live");lastAudit=now}
     }
 
-    private func deliver(_ command:Gesture,id:UUID) async throws ->Bool {
-        guard ticket==id,!pausedCall else {return false}
+    private func deliver(_ command:Gesture,id:UUID) async throws ->GestureReceipt {
+        guard ticket==id,!pausedCall else {return .notSent}
         // An app too busy to say it is in front holds up the taps. Leaving it is
         // safe wherever the phone is, and often the only way on.
         func open()->Bool {command.navigation ? mediaReady(id):ready(id)}
         guard open(),!pending,FlightPolicy.supports(command),let driver,let capture,
-              let frame=capture.latestFrame,let service=session,service.alive else {rejected+=1;return false}
+              let frame=capture.latestFrame,let service=session,service.alive else {rejected+=1;return .notSent}
         pending=true
         defer {if self.ticket==id {pending=false}}
         let origin=now,view=revision
-        guard ScreenFrame.hasContrast(frame) else {rejected+=1;return false}
+        guard ScreenFrame.hasContrast(frame) else {rejected+=1;return .notSent}
         let requested:String?
         if case let .open(name)=command {
             requested=await driver.resolve(name)
             try check(id)
-            guard requested != nil else {rejected+=1;return false}
+            guard requested != nil else {rejected+=1;return .notSent}
         } else {requested=nil}
         if command.types,now<tapped+0.2 {
             // A web page takes a moment to focus the field that was tapped.
@@ -870,14 +879,14 @@ import AVFAudio
         // began a new revision, and this command belongs to the old one. Asking
         // again here cost up to 0.95 s in front of a tap on a heavy web page.
         let deadline=origin+(command.navigation ? 4.5:1.55)
-        guard now<deadline,open(),revision==view,service.alive else {rejected+=1;return false}
+        guard now<deadline,open(),revision==view,service.alive else {rejected+=1;return .notSent}
         if command.navigation {arriving=deadline}
         let sent=await driver.issue(command,app:requested,before:deadline)
         try check(id)
-        guard sent == .sent else {arriving=0;rejected+=1;return false}
+        guard sent == .sent else {arriving=0;rejected+=1;return sent == .uncertain ? .uncertain : .notSent}
         events+=1
         if case .tap=command {tapped=now;taps+=1;latencies.append(Int(1000*(now-origin)))}
-        guard command.navigation else {return true}
+        guard command.navigation else {return .sent}
         lastApp=requested
         switches+=1
         let issued=now
@@ -893,7 +902,7 @@ import AVFAudio
         let moved=capture.lastFrameAt>issued
         revision &+= 1;changed=issued
         service.changeView(revision,after:moved ? issued : capture.lastFrameAt-0.001)
-        return true
+        return .sent
     }
     func stop(){follow=nil;tries=9;finish(nil,code:"stopped")}
     private func finish(_ reason:FlightFault?,code:String){

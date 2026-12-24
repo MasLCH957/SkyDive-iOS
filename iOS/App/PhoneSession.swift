@@ -137,7 +137,7 @@ private final class LiveEvents: NSObject, RTCDataChannelDelegate {
     var onStep:((SessionStep)->Void)?
     private var scrolling=false
     var onFrame:(()->Void)?
-    var perform:((Gesture) async throws -> Bool)?
+    var perform:((Gesture) async throws -> GestureReceipt)?
     var valid:(()->Bool)?
     var alive:Bool { active && channel?.readyState == .open && valid?() == true }
     private struct Offer {
@@ -503,7 +503,7 @@ private final class LiveEvents: NSObject, RTCDataChannelDelegate {
                                     try Task.checkCancellation()
                                     guard alive, !checking, entryView == scene.view, packet.arrival >= fenceAt,
                                           now - sentAt < 2 else { ok=false;break }
-                                    ok=try await perform(input)
+                                    ok = (try await perform(input)) == .sent
                                     if !ok {break}
                                 }
                                 scrolling=false

@@ -9,8 +9,13 @@ import UIKit
 enum DevLog {
     private static let key = "flight.devLog"
     private static let cap = 400
+    /// Recursive so `add` can call `stored` while holding it. All writers today
+    /// are on the main actor; the lock keeps a future background caller from
+    /// losing lines in a read-modify-write race.
+    private static let lock = NSRecursiveLock()
 
     static func add(_ line: String) {
+        lock.lock(); defer { lock.unlock() }
         var lines = stored
         let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
         lines.append("[\(stamp)] " + redact(String(line.prefix(300))))
@@ -18,11 +23,29 @@ enum DevLog {
     }
 
     static var stored: [String] {
-        get { UserDefaults.standard.stringArray(forKey: key) ?? [] }
-        set { UserDefaults.standard.set(newValue, forKey: key) }
+        get {
+            lock.lock(); defer { lock.unlock() }
+            return UserDefaults.standard.stringArray(forKey: key) ?? []
+        }
+        set {
+            lock.lock(); defer { lock.unlock() }
+            UserDefaults.standard.set(newValue, forKey: key)
+        }
     }
 
-    static func clear() { UserDefaults.standard.removeObject(forKey: key) }
+    static func clear() {
+        lock.lock(); defer { lock.unlock() }
+        UserDefaults.standard.removeObject(forKey: key)
+    }
+
+    /// Tool arguments with a typed `"text"` value masked, so messages, codes
+    /// and passwords typed for the owner never reach the log.
+    private static let textField = try? NSRegularExpression(pattern: "\"text\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*\"")
+    static func masked(_ raw: String) -> String {
+        guard let pattern = textField else { return raw }
+        let range = NSRange(raw.startIndex..<raw.endIndex, in: raw)
+        return pattern.stringByReplacingMatches(in: raw, range: range, withTemplate: "\"text\":\"***\"")
+    }
 
     /// Switch states that change how a task runs, for the console header.
     static var switches: String {
@@ -43,14 +66,21 @@ enum DevLog {
     }
 
     private static func redact(_ text: String) -> String {
-        // Bearer tokens and sk- style keys never reach the log.
+        // Keys and bearer tokens never reach the log.
         var out = text
-        for marker in ["sk-", "Bearer "] {
-            while let range = out.range(of: marker) {
+        for marker in ["sk-", "sk_", "AIza", "gsk_", "Bearer "] {
+            var search = out.startIndex
+            while let range = out.range(of: marker, range: search..<out.endIndex) {
                 let tail = out[range.upperBound...]
-                let secret = tail.prefix { !$0.isWhitespace && $0 != "\"" && $0 != "'" }
-                guard secret.count >= 8 else { break }
-                out.replaceSubrange(range.upperBound..<out.index(range.upperBound, offsetBy: secret.count), with: "***")
+                let secret = tail.prefix { !$0.isWhitespace && $0 != "\"" && $0 != "'" && $0 != "," }
+                if secret.count >= 8 {
+                    out.replaceSubrange(range.upperBound..<out.index(range.upperBound, offsetBy: secret.count), with: "***")
+                    search = out.index(range.upperBound, offsetBy: 3)
+                } else {
+                    // A short lookalike ("sk-" in prose) must not stop later
+                    // real keys in the same line from being redacted.
+                    search = range.upperBound
+                }
             }
         }
         return out

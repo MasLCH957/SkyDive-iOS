@@ -51,6 +51,15 @@ Read this file before changing build, signing, pairing, or agent behavior. It re
 - Follow-up fix (pending device verification): deliver waits up to 8s for a dead channel and retries once, failure reason is told to the model, prompt forbids opening apps via Home search/Spotlight; typed-task guard is sticky against voice/eager begins, barge-in needs >=4 chars and half-overlap echo counts, freeze log states reason; OCR anchors and sensitive gate keys bumped (v3 / v2) so stored true values do not carry over, both default off; streaming tool-name dedupe fixes doubled step names.
 - Pending device verification (next build): typed open WeChat first try, no softPaused lines during typed tasks, dev log shows ocr=false sensitiveGate=false, step names single, voice send message, calculator 10+10, recording orientation.
 
+## 2026-12-24 build32 review fixes / 审查后修复
+
+- Mas's screen-sharing failure after build31 was a stale install/container (all builds 27–31 reported `1.0 (27)` because `CURRENT_PROJECT_VERSION` was never bumped); reinstall restored sharing. Version is now 32.
+- Capture.swift: the 6 s "no microphone audio" watchdog now counts from `stream.startCapture()` returning, not from before it, because the system share can take ~5 s to start and the old timer killed a freshly started session. The 12 s start timeout gets its own "couldn't start sharing" message.
+- RouterCall: stop phrases only act on running work (idle "停/取消/算了" no longer pauses the call); voice stop is lifted by typing a task or tapping Resume; stop confirmation avoids resume words so it is not echo-filtered; echo filtering requires whole containment for short phrases (75% only for 6+ tokens); typed-task guard is cleared on stop/pause/instant; deliver waits for the channel before waiting for a clear gate (6 s), retries only navigation gestures that were definitely not sent, never retries an uncertain receipt, and reports the real failure reason.
+- DevLog: serialised with a recursive lock, redacts more key prefixes without skipping later keys, masks typed `"text"` tool arguments and logs typed tasks by length only.
+- Safety gate: an explicit pre-v2 stored value is migrated once to the v2 key and shown in Settings.
+- Pending device verification: typed open WeChat first try, voice stop then typed task, voice stop then "继续", voice send message, calculator 10+10, recording orientation, share start on a freshly selected "Share Entire Screen".
+
 ## Next steps 下一步
 
 1. Record the latest `main` build number/result and on-device test (install method, pairing, LocalDevVPN, Pair / Check, permissions, exact Chinese voice tasks tested, including failures).

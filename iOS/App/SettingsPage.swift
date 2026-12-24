@@ -752,7 +752,12 @@ private struct SettingsAssistant: View {
                 entries = []
             }
         }
-        .onAppear { entries = SessionMemory.entries }
+        .onAppear {
+            entries = SessionMemory.entries
+            // Pulls a pre-v2 safety-gate choice into the new key so the
+            // switch shows the migrated value instead of a silent "off".
+            sensitiveGate = SensitiveGate.enabled
+        }
     }
     private var usageNote: String {
         let summary = UsageLedger.monthSummary()

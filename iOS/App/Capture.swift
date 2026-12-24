@@ -274,6 +274,9 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     private var media: PhoneMedia?
     private var recorder: SessionRecorder?
     private var capture: SCStream?
+    /// When `stream.startCapture()` returned. Watchdog budgets for missing
+    /// audio start here, not before a system start that can take seconds.
+    private var captureStartedAt: Double?
     private var notices = [NSObjectProtocol]()
     private var watchdog: Task<Void, Never>?
     private var cleanup: Task<Void, Never>?
@@ -385,7 +388,8 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
             capture = stream
             try stream.addStreamOutput(output, type: .microphone, sampleHandlerQueue: output.audioQueue)
             try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: output.videoQueue)
-            let start = ProcessInfo.processInfo.systemUptime
+            let requested = ProcessInfo.processInfo.systemUptime
+            captureStartedAt = nil
             watchdog = Task { @MainActor [weak self] in
                 var unavailableSince: TimeInterval?
                 var microphone = MicWatch()
@@ -404,7 +408,11 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                     }
                     // Folding switches one screen off and the other on.
                     let gap: TimeInterval = pose?.folds == true ? 6 : 2
-                    if (stage == .starting && now - start > 12) || now - (unavailableSince ?? now) > gap {
+                    if stage == .starting && now - requested > 12 {
+                        end(L.t("Couldn’t start sharing. Check your microphone and try again.", "无法开始共享。检查麦克风后重试。"))
+                        return
+                    }
+                    if now - (unavailableSince ?? now) > gap {
                         end(L.t("Screen sharing paused. Return to the app and try again.", "屏幕共享已暂停。回到应用后重试。"))
                         return
                     }
@@ -428,13 +436,14 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                             end(L.t("Another app kept the microphone, so the call ended. Start again when it’s free.", "另一个应用占用了麦克风，通话已结束。等它空闲后再重新开始。"))
                             return
                         }
-                    } else if now - max(start, lastAudioAt) > 6 {
+                    } else if let began = captureStartedAt, now - max(began, lastAudioAt) > 6 {
                         end(L.t("No microphone audio. Close other screen viewers and try again.", "没有麦克风声音。关闭其他屏幕查看应用后重试。"))
                         return
                     }
                 }
             }
             try await stream.startCapture()
+            captureStartedAt = ProcessInfo.processInfo.systemUptime
             guard stage == .starting else { try? await stream.stopCapture(); return }
             while stage == .starting {
                 if latestFrame != nil && lastAudioAt > 0 {
@@ -487,6 +496,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
         }
         media?.invalidate()
         media = nil
+        captureStartedAt = nil
         watchdog?.cancel()
         watchdog = nil
         for notice in notices { NotificationCenter.default.removeObserver(notice) }

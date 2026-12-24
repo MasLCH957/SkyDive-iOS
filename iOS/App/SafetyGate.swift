@@ -25,10 +25,21 @@ import Foundation
 /// list is respected as "match nothing" rather than refilled with defaults.
 enum SensitiveGate {
     static let key = "flight.sensitiveGate.v2"
+    private static let legacyKey = "flight.sensitiveGate"
     static let listKey = "flight.sensitiveGate.keywords"
 
     static var enabled: Bool {
-        get { UserDefaults.standard.bool(forKey: key) }
+        get {
+            let store = UserDefaults.standard
+            if let current = store.object(forKey: key) as? Bool { return current }
+            // Carry an explicit value from the old key once, so an owner who
+            // had switched the safety gate on does not lose it silently.
+            if let old = store.object(forKey: legacyKey) as? Bool {
+                store.set(old, forKey: key)
+                return old
+            }
+            return false
+        }
         set { UserDefaults.standard.set(newValue, forKey: key) }
     }
 

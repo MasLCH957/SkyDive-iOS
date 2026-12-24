@@ -19,7 +19,7 @@ import Speech
 
     var valid: (() -> Bool)?
     var clear: (() -> Bool)?
-    var perform: ((Gesture) async throws -> Bool)?
+    var perform: ((Gesture) async throws -> GestureReceipt)?
     var onConnected: (() async throws -> Void)?
     var onAnswer: ((String) -> Void)?
     var onAsk: ((OwnerAsk) async -> Bool)?
@@ -40,6 +40,7 @@ import Speech
     private var active = false
     private var now: Double { LinkBox.clock }
     var alive: Bool { active && valid?() == true }
+    var stoppedByVoice: Bool { voiceStopped }
     private let http: URLSession = {
         let setup = URLSessionConfiguration.ephemeral
         setup.timeoutIntervalForRequest = 20
@@ -169,13 +170,18 @@ import Speech
         microphone.enabled = true
     }
     func setPaused(_ next: Bool) {
-        guard paused != next else { return }
+        guard paused != next else {
+            // Voice stop never set `paused`; tapping Resume must still lift it.
+            if !next, voiceStopped { voiceStopped = false; DevLog.add("resume via button") }
+            return
+        }
         paused = next
         if next {
             microphone.enabled = false
             clearSoftPause()
             early?.gate.shut(); early = nil
             work?.cancel(); work = nil
+            typedTask = false
             if let asked { onAsked?(OwnerAsk(["text": "Paused."], id: asked.id)) }
             asked = nil
             history.append(["role": "user", "content": "[The owner paused the call. Do not resume the previous task when they return unless they ask again.]"])
@@ -194,7 +200,7 @@ import Speech
         quietAt = now
         clearSoftPause()
         if voiceStopped { voiceStopped = false; onPauseChange?(false) }
-        DevLog.add("typed task: \(words)")
+        DevLog.add("typed task (\(words.count) chars)")
         begin(words, gate: Gate(open: true), typed: true)
         return true
     }
@@ -222,12 +228,20 @@ import Speech
         if heard.final, MiniBrain.isStopPhrase(words) {
             counters["stop", default: 0] += 1
             early?.gate.shut(); early = nil
+            // A stop word said with nothing running ("取消", "算了", "pause")
+            // must not put the call into a paused state or pollute history.
+            guard work != nil else { return }
             work?.cancel(); work = nil
+            typedTask = false
+            clearSoftPause()
             voiceStopped = true
             DevLog.add("voice stop")
             history.append(["role": "user", "content": "[The owner stopped the previous task. Do not resume or repeat it.]"])
             history.append(["role": "assistant", "content": "Understood — stopped, waiting for new instructions."])
-            tell("已停止当前操作，说继续或点继续按钮恢复")
+            // Kept free of resume words (继续/恢复/continue/resume/go on), so
+            // the spoken confirmation is not mistaken for the owner's echo
+            // when they actually say "继续".
+            tell(L.t("Stopped. Tap the button to start again.", "已停止当前操作，点按钮可重新开始。"))
             onPauseChange?(true)
             return
         }
@@ -304,10 +318,17 @@ import Speech
     private func echoes(_ heard: String) -> Bool {
         spoken.removeAll { $0.until < now }
         let words = Self.words(heard)
-        guard !words.isEmpty else { return false }
-        // Partials are prefixes of the reply being read aloud, so half
-        // overlap already means echo, not the owner barging in.
-        return spoken.contains { reply in words.filter(reply.words.contains).count * 2 >= words.count }
+        // One token ("停", "继续") is never treated as echo.
+        guard words.count >= 2 else { return false }
+        // Partials are prefixes of the reply being read aloud. With Chinese
+        // split per character, a loose overlap drops real commands that share
+        // a common word ("打开设置" after "已打开计算器"), so short phrases must
+        // be wholly contained in a recent reply; only long phrases may overlap
+        // by three quarters.
+        return spoken.contains { reply in
+            let overlap = words.filter(reply.words.contains).count
+            return words.count <= 5 ? overlap == words.count : overlap * 4 >= words.count * 3
+        }
     }
     private static func words(_ text: String) -> [String] {
         // Chinese has no spaces: each CJK character is its own token, or
@@ -329,10 +350,12 @@ import Speech
     private static func plain(_ text: String) -> String { String(text.lowercased().filter { $0.isLetter || $0.isNumber }) }
 
     private func begin(_ words: String, gate: Gate, keep: Bool = false, typed: Bool = false) {
-        // Sticky: a voice/eager begin must not clear the typed guard while
-        // typed work is queued or running (that let microphone partials
-        // freeze typed tasks). Cleared when work finishes, in close().
+        // Sticky while typed work is queued: an eager/early voice begin
+        // (keep: true) must not clear the typed guard. A real new voice
+        // instruction (keep: false) clears it, so a typed task cancelled by
+        // voice cannot leave barge-in freezing disabled for later tasks.
         if typed { typedTask = true }
+        else if !keep { typedTask = false }
         if !keep { early = nil }
         // A new instruction barging in over running work leaves a guard in
         // history (MiniSkydive's recordUserCancellation), so the model
@@ -375,6 +398,7 @@ import Speech
         // This is the switch itself, so it lifts any barge-in freeze.
         clearSoftPause()
         work?.cancel()
+        typedTask = false
         let before = work
         work = Task { [weak self] in
             await before?.value
@@ -610,13 +634,13 @@ import Speech
         line.said(words, question: words.hasSuffix("?"))
         if SpeechChoice.aloud {
             let said = Self.words(words)
-            spoken.append((Set(said), now + min(12, 5 + 0.15 * Double(said.count))))
+            spoken.append((Set(said), now + min(10, 4 + 0.2 * Double(said.count))))
         }
         onAnswer?(String(words.prefix(2048)))
     }
 
     private func carryOut(_ step: Step, words: String, first: Bool, moved: inout Double, jumped: inout Bool, patience: inout Double, over: inout Bool) async -> Outcome {
-        DevLog.add("step \(step.name) \(String(step.arguments.prefix(160)))")
+        DevLog.add("step \(step.name) \(String(DevLog.masked(step.arguments).prefix(160)))")
         let known = ["tap", "press_and_hold", "scroll", "type_text", "open_app", "press", "drag", "wait", "reply", "confirm", "hang_up", "ignore", "zoom"].contains(step.name)
         counters[known ? step.name : "other", default: 0] += 1
         func outcome(_ ok: Bool, _ note: String = "") -> Outcome { Outcome(step: step, ok: ok, note: note) }
@@ -695,7 +719,11 @@ import Speech
 
     private func deliver(_ gestures: [Gesture], each: (Double) -> Void = { _ in }) async -> Bool {
         for gesture in gestures {
-            guard !TakeoverGate.shared.blocksActions else { DevLog.add("deliver blocked: takeover"); return false }
+            guard !TakeoverGate.shared.blocksActions else {
+                lastDeliverFailure = "the owner is in control (takeover)"
+                DevLog.add("deliver blocked: takeover")
+                return false
+            }
             // Barge-in freeze: wait for it to lift (it lifts by itself
             // after 2.5 s) instead of failing the step. Navigation
             // (open_app/home) is never frozen.
@@ -705,37 +733,80 @@ import Speech
                 while softPaused, now < limit, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(60)) }
                 DevLog.add(softPaused ? "soft pause timeout, delivering anyway" : "soft pause lifted")
             }
+            // Channel momentarily down (alive=false): wait before touching the
+            // phone. A typed task starts while the app is still in front, so
+            // this is usually the app going back to the background, not a dead
+            // tunnel. Wait for the channel first; only then wait for a repair,
+            // because `clear` cannot become true while `alive` is false.
+            if gesture.valid, !alive, active, !Task.isCancelled {
+                DevLog.add("deliver waiting for channel: \(gesture)")
+                let limit = now + 6
+                while !alive, active, now < limit, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
+                DevLog.add(alive ? "channel back" : "channel still down")
+            }
+            guard gesture.valid, alive, !Task.isCancelled else {
+                if !gesture.valid { lastDeliverFailure = "invalid gesture" }
+                else if !alive { lastDeliverFailure = "control channel down (alive=false) even after waiting" }
+                else { lastDeliverFailure = "cancelled" }
+                DevLog.add("deliver refused: valid=\(gesture.valid) alive=\(alive)")
+                return false
+            }
             // Nothing was sent yet, so waiting for a repair is safe.
             if !gesture.navigation {
                 let limit = now + 6
                 while alive, clear?() == false, now < limit, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(60)) }
             }
-            // Channel momentarily down (alive=false): wait for it to come
-            // back and retry, instead of failing the step and leaving the
-            // model to improvise with Home-screen search taps.
-            if gesture.valid, !alive, active, !Task.isCancelled {
-                DevLog.add("deliver waiting for channel: \(gesture)")
-                let limit = now + 8
-                while !alive, active, now < limit, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(120)) }
-                DevLog.add(alive ? "channel back" : "channel still down")
-            }
             each(now)
-            guard gesture.valid, alive, !Task.isCancelled, let perform else {
-                lastDeliverFailure = alive ? "invalid gesture" : "control channel down (alive=false) even after waiting"
-                DevLog.add("deliver refused: valid=\(gesture.valid) alive=\(alive)")
+            guard alive, !Task.isCancelled, let perform else {
+                if !alive { lastDeliverFailure = "control channel down (alive=false)" }
+                else { lastDeliverFailure = "cancelled" }
+                DevLog.add("deliver refused after wait: alive=\(alive)")
                 return false
             }
-            var sent = (try? await perform(gesture)) == true
-            if !sent, !Task.isCancelled {
-                DevLog.add("deliver retrying once: \(gesture)")
+            var receipt = await send(gesture, with: perform)
+            // Only a navigation gesture that was definitely not sent is safe
+            // to repeat: open/home are named actions, not screen positions.
+            // Taps and typing are never retried blindly; an uncertain receipt
+            // means the gesture may already have taken effect.
+            if receipt == .notSent, gesture.navigation, !Task.isCancelled {
+                DevLog.add("deliver retrying navigation once: \(gesture)")
                 try? await Task.sleep(for: .milliseconds(600))
-                if alive { sent = (try? await perform(gesture)) == true }
+                if alive, !Task.isCancelled {
+                    receipt = await send(gesture, with: perform)
+                } else {
+                    DevLog.add("deliver retry skipped: alive=\(alive) cancelled=\(Task.isCancelled)")
+                }
             }
-            DevLog.add("deliver \(gesture): \(sent ? "ok" : "failed")")
-            if sent { lastDeliverFailure = "" }
-            guard sent else { lastDeliverFailure = "control channel did not accept it after a retry"; counters["undelivered", default: 0] += 1; return false }
+            if Task.isCancelled { lastDeliverFailure = "cancelled"; return false }
+            switch receipt {
+            case .sent:
+                DevLog.add("deliver \(gesture): ok")
+                lastDeliverFailure = ""
+            case .uncertain:
+                DevLog.add("deliver \(gesture): uncertain (not retried)")
+                lastDeliverFailure = "the phone may have received it, but the receipt was lost; look at the new screen before doing it again"
+                counters["undelivered", default: 0] += 1
+                return false
+            case .notSent:
+                DevLog.add("deliver \(gesture): refused before sending")
+                if gesture.navigation {
+                    lastDeliverFailure = "the phone refused it before sending, even after one retry"
+                } else {
+                    lastDeliverFailure = "the phone refused it before sending (busy, paused or the screen changed); look at the new screen before trying again"
+                }
+                counters["undelivered", default: 0] += 1
+                return false
+            }
         }
         return true
+    }
+
+    private func send(_ gesture: Gesture, with perform: (Gesture) async throws -> GestureReceipt) async -> GestureReceipt {
+        do { return try await perform(gesture) } catch is CancellationError {
+            // Cancelled before the phone answered: if the task was cancelled
+            // too, nothing more happens; otherwise the outcome is unknown.
+            return Task.isCancelled ? .notSent : .uncertain
+        } catch { return .uncertain }
     }
 
     /// A tap was chosen on one picture. If that part of the screen looks

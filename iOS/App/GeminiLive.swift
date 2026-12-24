@@ -103,7 +103,7 @@ private enum GeminiReconnect: Error { case goAway }
 
     var valid: (() -> Bool)?
     var clear: (() -> Bool)?
-    var perform: ((Gesture) async throws -> Bool)?
+    var perform: ((Gesture) async throws -> GestureReceipt)?
     var onConnected: (() async throws -> Void)?
     var onAnswer: ((String) -> Void)?
     var onAsk: ((OwnerAsk) async -> Bool)?
@@ -491,7 +491,7 @@ private enum GeminiReconnect: Error { case goAway }
         for gesture in gestures {
             guard !actionsFrozen else { return false }
             guard gesture.valid, alive, !paused, !TakeoverGate.shared.blocksActions, let perform else { return false }
-            guard (try? await perform(gesture)) == true else { return false }
+            guard let receipt = try? await perform(gesture), receipt == .sent else { return false }
         }
         onStep?(.success)
         return true
