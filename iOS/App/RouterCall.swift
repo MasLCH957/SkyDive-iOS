@@ -661,6 +661,14 @@ final class RouterEars: @unchecked Sendable {
     private var latest = ""
     private var latestAt = 0.0
     private var timer: Task<Void, Never>?
+    /// Bumped on every restart so a cancelled task's error callback
+    /// cannot restart again and spawn competing recognition tasks.
+    private var generation = 0
+    /// On-device first; if that errors with no transcript (missing
+    /// zh-CN asset is the usual cause), fall back to Apple's server.
+    private var onDevice = true
+    private var failures = 0
+    private var everHeard = false
     private let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
 
     init(key: String, model: RouterSetup.Ears) {
@@ -673,8 +681,9 @@ final class RouterEars: @unchecked Sendable {
         }
         guard status == .authorized, let recognizer, recognizer.isAvailable else {
             mayRetry = false
-            throw GlideError.account("Allow Speech Recognition for Mobile Dive in Settings → Privacy & Security.")
+            throw GlideError.account("Allow Speech Recognition for Mobile Dive in Settings \u{2192} Privacy & Security.")
         }
+        onDevice = recognizer.supportsOnDeviceRecognition
         start()
         timer = Task { [weak self] in
             while !Task.isCancelled {
@@ -687,27 +696,59 @@ final class RouterEars: @unchecked Sendable {
         guard let recognizer else { return }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
-        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
-        lock.withLock { self.request = request; self.latest = ""; self.latestAt = 0 }
+        request.taskHint = .dictation
+        request.requiresOnDeviceRecognition = onDevice
+        let gen = lock.withLock { () -> Int in
+            self.request = request; self.latest = ""; self.latestAt = 0
+            return self.generation
+        }
         task = recognizer.recognitionTask(with: request) { [weak self] result, error in
             guard let self else { return }
+            let current = lock.withLock { self.generation == gen && !self.closed }
+            guard current else { return }
             if let result {
                 let text = result.bestTranscription.formattedString
                 let changed = lock.withLock { () -> Bool in
+                    if !text.isEmpty { self.everHeard = true; self.failures = 0 }
                     guard text != self.latest else { return false }
                     self.latest = text; self.latestAt = ProcessInfo.processInfo.systemUptime
                     return true
                 }
                 if result.isFinal {
                     finish(text)
+                    return
                 } else if changed, !text.isEmpty {
                     emit(Words(text: text, final: false, finished: 0.6))
                 }
             }
-            if error != nil {
-                // Recognition tasks end on their own; start a fresh one.
-                let wasClosed = lock.withLock { self.closed }
-                if !wasClosed { restart() }
+            if let error {
+                fail(error)
+            }
+        }
+    }
+    /// A recognition task died. Switch mode once, then surface the
+    /// error instead of silently looping with no transcript.
+    private func fail(_ error: Error) {
+        let action = lock.withLock { () -> Int in
+            if self.closed { return 0 }
+            self.failures += 1
+            if self.onDevice && !self.everHeard {
+                self.onDevice = false
+                return 1
+            }
+            if !self.everHeard && self.failures >= 3 { return 2 }
+            return 1
+        }
+        if action == 1 {
+            Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(400))
+                self?.restart()
+            }
+        } else if action == 2 {
+            mayRetry = false
+            let message = "Speech recognition failed: \(error.localizedDescription) Check Settings \u{2192} General \u{2192} Keyboard \u{2192} Dictation is on with Chinese, then try again."
+            lock.withLock {
+                if let waiting { self.waiting = nil; waiting.resume(throwing: GlideError.account(message)) }
             }
         }
     }
@@ -726,8 +767,11 @@ final class RouterEars: @unchecked Sendable {
     }
     private func restart() {
         task?.cancel(); task = nil
-        lock.withLock { self.request?.endAudio(); self.request = nil; self.latest = ""; self.latestAt = 0 }
-        let wasClosed = lock.withLock { self.closed }
+        let wasClosed = lock.withLock { () -> Bool in
+            self.generation += 1
+            self.request?.endAudio(); self.request = nil; self.latest = ""; self.latestAt = 0
+            return self.closed
+        }
         if !wasClosed { start() }
     }
     func send(_ sound: Data) {
@@ -739,7 +783,10 @@ final class RouterEars: @unchecked Sendable {
         buffer.frameLength = frames
         sound.withUnsafeBytes { raw in
             for (index, sample) in raw.bindMemory(to: Int16.self).enumerated() {
-                channel[index] = Float(Int16(littleEndian: sample)) / 32768
+                // The shared microphone arrives quiet; lift it so the
+                // recognizer hears speech, not near-silence.
+                let lifted = Float(Int16(littleEndian: sample)) / 32768 * 4
+                channel[index] = max(-1, min(1, lifted))
             }
         }
         request.append(buffer)
@@ -765,6 +812,7 @@ final class RouterEars: @unchecked Sendable {
         task?.cancel(); task = nil
         lock.withLock {
             closed = true
+            generation += 1
             request?.endAudio(); request = nil
             if let waiting { self.waiting = nil; waiting.resume(returning: nil) }
         }
