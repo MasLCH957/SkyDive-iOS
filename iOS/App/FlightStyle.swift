@@ -166,16 +166,17 @@ struct FlightCloud: View {
                 live: live, paused: still, reduced: reduced)
             // Idle: a slow, small breath. Working (moving, not live): a
             // steadier pulse. Listening: the voice itself drives the swell.
-            let breath = still ? 0 : sin(sample.elapsed * (moving && !live ? 3.6 : 1.4))
-            var power = reduced && live ? level : sample.amplitude
+            let breath: Double = still ? 0 : sin(sample.elapsed * (moving && !live ? 3.6 : 1.4))
+            var power: Double = reduced && live ? level : sample.amplitude
             if moving && !live && !still { power = max(power, 0.30 + 0.18 * breath) }
             GeometryReader { geo in
-                let side = min(geo.size.width, geo.size.height)
+                let side: CGFloat = min(geo.size.width, geo.size.height)
+                let swell: CGFloat = reduced ? 1 : CGFloat(0.80 + 0.40 * power + 0.015 * breath)
                 ZStack {
                     halo(side, power)
                     SkydiveBloom(size: side * 0.92, listening: live,
                                  visible: !paused, level: level)
-                        .scaleEffect(reduced ? 1 : 0.80 + 0.40 * power + 0.015 * breath)
+                        .scaleEffect(swell)
                     if let symbol {
                         Image(systemName: symbol).font(
                             .system(size: side * 0.30, weight: .bold, design: .rounded)
