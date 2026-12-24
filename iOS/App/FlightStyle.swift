@@ -139,6 +139,13 @@ struct FlightBob: ViewModifier {
     }
 }
 
+/// The home orb: the legacy glass ball (SkydiveBloom/SkydiveGlass, adapted
+/// from JuanQuenga/skydive-ios, Apache-2.0) as the visual subject, with a
+/// Siri-style volume expansion around it. Silence sits at the base size,
+/// speech swells the ball and its halo by roughly 40%, fast attack and slow
+/// release so syllables read as one breath instead of jitter. The level
+/// arrives about every 180 ms; VoiceLight's follower interpolates between
+/// samples on the timeline clock, so nothing jumps.
 struct FlightCloud: View {
     var symbol: String? = nil
     var level: Double = 0
@@ -150,38 +157,32 @@ struct FlightCloud: View {
     @Environment(\.scenePhase) private var scene
 
     var body: some View {
-        let still = reduced || paused || scene != .active || !(live || moving)
-        TimelineView(.animation(minimumInterval: live ? 1 / 30 : 1 / 18, paused: still)) { clock in
+        let still = reduced || paused || scene != .active
+        TimelineView(.animation(minimumInterval: live ? 1 / 30 : 1 / 15, paused: still)) { clock in
             let sample = driver.sample(
                 time: clock.date.timeIntervalSinceReferenceDate, level: level,
                 live: live, paused: still, reduced: reduced)
-            let wave = still ? 0 : sin(sample.elapsed * 2.25)
-            let power = reduced && live ? level : sample.amplitude
+            // Idle: a slow, small breath. Working (moving, not live): a
+            // steadier pulse. Listening: the voice itself drives the swell.
+            let breath = still ? 0 : sin(sample.elapsed * (moving && !live ? 3.6 : 1.4))
+            var power = reduced && live ? level : sample.amplitude
+            if moving && !live && !still { power = max(power, 0.30 + 0.18 * breath) }
             GeometryReader { geo in
                 let side = min(geo.size.width, geo.size.height)
                 ZStack {
-                    glass(side, wave, power)
+                    halo(side, power)
+                    SkydiveBloom(size: side * 0.92, listening: live,
+                                 visible: !paused, level: level)
+                        .scaleEffect(reduced ? 1 : 0.80 + 0.40 * power + 0.015 * breath)
                     if let symbol {
                         Image(systemName: symbol).font(
-                            .system(size: side * 0.34, weight: .bold, design: .rounded)
+                            .system(size: side * 0.30, weight: .bold, design: .rounded)
                         )
                         .foregroundStyle(FlightPalette.ink)
-                    } else {
-                        FlightPointer().fill(
-                            LinearGradient(
-                                colors: [
-                                    Color(red: 0.01, green: 0.20, blue: 0.41),
-                                    Color(red: 0.0, green: 0.025, blue: 0.26),
-                                ],
-                                startPoint: .topLeading, endPoint: .bottom)
-                        )
-                        .frame(width: side * 0.414, height: side * 0.414)
-                        .shadow(color: Color.indigo.opacity(0.22), radius: side * 0.035, y: side * 0.033)
                     }
                 }
                 .frame(width: side, height: side)
-                .scaleEffect(reduced ? 1 : 1 + 0.104 * power + 0.012 * wave)
-                .offset(y: wave * side * 0.017)
+                .offset(y: still ? 0 : breath * side * 0.012)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -189,39 +190,21 @@ struct FlightCloud: View {
         .accessibilityValue("\(Int(level * 100)) percent").accessibilityHidden(!live)
     }
 
-    private func glass(_ d: CGFloat, _ wave: Double, _ power: Double) -> some View {
-        let pearl = CloudShape()
-        let mint = Color(red: 0.12, green: 1, blue: 0.83)
-        let pink = Color(red: 1, green: 0.57, blue: 0.89)
-        let blue = Color(red: 0.22, green: 0.38, blue: 1)
-        let rim = LinearGradient(
-            colors: [.white, .white.opacity(0.21), .white.opacity(0.93), .white.opacity(0.50)],
-            startPoint: .topLeading, endPoint: .bottomTrailing)
-        return ZStack {
-            LinearGradient(colors: [mint, .cyan, blue, pink], startPoint: .top, endPoint: .bottomTrailing)
-            RadialGradient(
-                colors: [.cyan, .clear], center: UnitPoint(x: 0.74, y: 0.24),
-                startRadius: 0, endRadius: d * 0.47)
-            RadialGradient(
-                colors: [Color(red: 0.08, green: 0.99, blue: 1), .clear],
-                center: UnitPoint(x: 0.32 + wave * 0.13, y: 0.35 + power * 0.17),
-                startRadius: 0, endRadius: d * 0.52)
-            RadialGradient(
-                colors: [pink, .clear], center: UnitPoint(x: 0.63, y: 0.93 - 0.1 * power),
-                startRadius: 0, endRadius: d * 0.44)
-            RadialGradient(
-                colors: [.white.opacity(0.78), .white.opacity(0.25), .clear],
-                center: UnitPoint(x: 0.33 + wave * 0.04, y: 0.12), startRadius: 0, endRadius: d * 0.165)
-            RadialGradient(
-                colors: [.white.opacity(0.59), .clear], center: UnitPoint(x: 0.8, y: 0.77),
-                startRadius: 0, endRadius: d * 0.1)
-            pearl.stroke(.white.opacity(0.8), lineWidth: d * 0.113).blur(radius: d * 0.042)
-            pearl.stroke(blue.opacity(0.52), lineWidth: d * 0.038).blur(radius: d * 0.015)
-            pearl.stroke(rim, lineWidth: d * 0.025).padding(d * 0.022).blur(radius: d * 0.009)
-            pearl.stroke(.white.opacity(0.74), lineWidth: d * 0.011).padding(d * 0.021)
+    /// Two soft rings that expand and brighten with the voice, Siri-like.
+    private func halo(_ side: CGFloat, _ power: Double) -> some View {
+        ZStack {
+            Circle()
+                .fill(RadialGradient(
+                    colors: [FlightPalette.action.opacity(0.10 + 0.30 * power), .clear],
+                    center: .center, startRadius: side * 0.10, endRadius: side * 0.62))
+                .scaleEffect(reduced ? 1 : 0.78 + 0.55 * power)
+            Circle()
+                .stroke(FlightPalette.action.opacity(0.10 + 0.38 * power),
+                        lineWidth: side * 0.012)
+                .blur(radius: side * 0.010)
+                .scaleEffect(reduced ? 1 : 0.72 + 0.62 * power)
         }
-        .clipShape(pearl)
-        .overlay(pearl.stroke(blue.opacity(0.38), lineWidth: d * 0.005))
-        .shadow(color: blue.opacity(0.20 + power * 0.25), radius: d * 0.13, y: d * 0.09)
+        .frame(width: side, height: side)
+        .allowsHitTesting(false)
     }
 }

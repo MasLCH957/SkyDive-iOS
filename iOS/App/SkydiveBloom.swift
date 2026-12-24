@@ -112,9 +112,9 @@ private struct GlassView: UIViewRepresentable {
                 // old orb did; listening keeps a floor so the glass stays
                 // awake between words, speech pushes it past that.
                 let raw = min(1,max(0,level))
-                let voice = Float(VoiceLight.shape(raw*raw*0.82,0.028))
-                let target = listening ? max(0.35,voice) : voice*0.4
-                let rate: Float = target > strength ? 14 : 5
+                let voice = Float(VoiceLight.shape(raw,0.05))
+                let target = listening ? max(0.15,voice) : voice*0.3
+                let rate: Float = target > strength ? 18 : 4
                 strength += (target-strength)*min(1,dt*rate)
                 time += dt*(1+strength*0.32)
             }

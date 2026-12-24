@@ -197,7 +197,7 @@ final class SkydiveGlass {
         float3x3 ry(float3(cos(yaw),0,-sin(yaw)),float3(0,1,0),float3(sin(yaw),0,cos(yaw)));
         float3x3 rotation = ry*rx;
         float3 p = rotation*v.point.xyz;
-        float zoom = 0.899 + 0.014*sin(t*1.2) + params.y*(0.019+0.014*sin(t*3.1));
+        float zoom = 0.855 + 0.012*sin(t*1.2) + params.y*(0.105+0.020*sin(t*3.1));
         float w = 1.0 - p.z*0.135;
         Surface s;
         s.pos = float4(p.x*zoom,-p.y*zoom+0.034*sin(t*1.2),0.5-0.4*p.z,w);
