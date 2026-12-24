@@ -297,10 +297,17 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     private var content: String?
     private var lastFrame: String?
     private var streamError: String?
+    /// Whether each track ever produced a sample before capture ended.
+    private var trackNote = ""
     var note: String? {
-        guard let content else { return streamError }
-        let picture = content + ((media?.note ?? lastFrame).map { " · frame " + $0 } ?? "")
-        return picture + (streamError.map { " · " + $0 } ?? "")
+        var parts = [String]()
+        if let content {
+            parts.append(content)
+            if let frame = media?.note ?? lastFrame { parts.append("frame " + frame) }
+        }
+        if !trackNote.isEmpty { parts.append(trackNote) }
+        if let streamError { parts.append(streamError) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     func present() {
@@ -408,7 +415,11 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                     }
                     // Folding switches one screen off and the other on.
                     let gap: TimeInterval = pose?.folds == true ? 6 : 2
-                    if stage == .starting && now - requested > 12 {
+                    // Before capture starts, 12 s bounds a hung startCapture();
+                    // after it starts, the ready window runs from that moment,
+                    // so a slow system start cannot eat the waiting time.
+                    let anchor = max(requested, captureStartedAt ?? requested)
+                    if stage == .starting && now - anchor > 12 {
                         end(L.t("Couldn’t start sharing. Check your microphone and try again.", "无法开始共享。检查麦克风后重试。"))
                         return
                     }
@@ -488,7 +499,12 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
         stage = .ended
         onEnd = nil
         onReady = nil
-        lastFrame = media?.note
+        if let media {
+            lastFrame = media.note
+            // Kept for the report: tells a missing microphone apart from a
+            // missing picture when sharing fails before becoming ready.
+            trackNote = "tracks frame=\(media.lastFrameAt > 0 ? 1:0) audio=\(media.lastAudioAt > 0 ? 1:0)"
+        }
         if let recorder {
             let report = onRecording
             recorder.finish { line in Task { @MainActor in report?(line) } }
