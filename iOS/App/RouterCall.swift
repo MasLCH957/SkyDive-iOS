@@ -161,6 +161,20 @@ import Speech
             if heard.final { counters["echo", default: 0] += 1; early?.gate.shut(); early = nil }
             return
         }
+        // MiniSkydive's zero-model stop phrases: "停下" cancels at once,
+        // without a model round trip, and the guard below keeps the old
+        // task from being taken up again.
+        if heard.final, MiniBrain.isStopPhrase(words) {
+            counters["stop", default: 0] += 1
+            early?.gate.shut(); early = nil
+            if work != nil {
+                work?.cancel(); work = nil
+                history.append(["role": "user", "content": "[The owner stopped the previous task. Do not resume or repeat it.]"])
+                history.append(["role": "assistant", "content": "Understood — stopped, waiting for new instructions."])
+                tell("已停止当前操作")
+            }
+            return
+        }
         if heard.final {
             defer { ahead = nil }
             counters["heard", default: 0] += 1
@@ -207,6 +221,13 @@ import Speech
 
     private func begin(_ words: String, gate: Gate, keep: Bool = false) {
         if !keep { early = nil }
+        // A new instruction barging in over running work leaves a guard in
+        // history (MiniSkydive's recordUserCancellation), so the model
+        // never resumes the interrupted task on its own.
+        if work != nil, !keep {
+            history.append(["role": "user", "content": "[The owner interrupted the previous task with a new instruction. Do not resume it.]"])
+            history.append(["role": "assistant", "content": "Understood — following the new instruction."])
+        }
         work?.cancel()
         let before = work
         work = Task { [weak self] in
@@ -273,6 +294,10 @@ import Speech
         func keep() { if !kept { kept = true; history.append(request) } }
         var talked = false
         var actedAt: Double?, restarts = 0
+        // MiniSkydive slow reflection: verify before believing "done",
+        // after a burst of fast steps, or when the actor repeats itself.
+        var acted = false, burst = 0, reflections = 0, lastStep = ""
+        var repeats = MiniBrain.RepeatGuard(), stuck = false
         for turn in 0..<50 {
             guard active, !Task.isCancelled else { return }
             // After one start-over the screen has to rest, or a long animation
@@ -290,6 +315,8 @@ import Speech
                 guard await gate.wait(), active, !Task.isCancelled else { return false }
                 keep()
                 let step = steps[index]
+                if repeats.note(name: step.name, arguments: step.arguments) { stuck = true }
+                lastStep = step.name + " " + step.arguments
                 if outcomes.contains(where: { !$0.ok }) || jumped {
                     outcomes.append(Outcome(step: step, ok: false, note: "Not done yet. Look at the new screen first."))
                     return true
@@ -359,8 +386,37 @@ import Speech
                 history.append(["role": "tool", "tool_call_id": outcome.step.id, "content": (outcome.ok ? "ok. " : "failed. ") + outcome.note])
             }
             if history.count > 160 { trim() }
+            if moved > 0 { acted = true; burst += 1 }
+            // Slow reflection (MiniSkydive SLOW_REFLECT): before believing a
+            // claimed finish, after a burst of fast steps, or when stuck
+            // repeating. A failed/unparseable verdict degrades to carrying on.
+            var reflectContinue = false
+            if acted, reflections < MiniBrain.maxReflections,
+               stuck || burst >= MiniBrain.fastBurst || (over && moved == 0) {
+                reflections += 1
+                burst = 0
+                stuck = false
+                if moved > 0 { await settle(since: moved, least: 0.3, most: 2.2) }
+                if let decision = await reflect(goal: words, lastAction: lastStep) {
+                    counters["reflect", default: 0] += 1
+                    history.append(["role": "user", "content": "[Verification] task_completed=\(decision.taskCompleted), should_continue=\(decision.shouldContinue), plan: \(decision.nextActionPlan)"])
+                    history.append(["role": "assistant", "content": "Noted."])
+                    if decision.taskCompleted {
+                        if !talked { tell("已完成") }
+                        finished = true
+                        return
+                    }
+                    if !decision.shouldContinue {
+                        if !decision.nextActionPlan.isEmpty { tell(decision.nextActionPlan) }
+                        finished = true
+                        return
+                    }
+                    reflectContinue = true
+                    history.append(["role": "user", "content": "Verification says the goal is not achieved yet. Follow this plan: " + decision.nextActionPlan])
+                }
+            }
             // An answer ends the request. A word on the way, sent with other steps, doesn't.
-            if over, moved == 0 { finished = true; return }
+            if over, moved == 0, !reflectContinue { finished = true; return }
             if moved > 0 {
                 onStep?(outcomes.allSatisfy(\.ok) ? .success : .failed)
                 // The model needs about a second, and a screen that is still moving
@@ -378,6 +434,29 @@ import Speech
         var rest = Array(history.suffix(90))
         while let first = rest.first, first["role"] as? String != "user" { rest.removeFirst() }
         history = rest
+    }
+    /// One slow-reflection call: same endpoint and history as a fast step,
+    /// but no tools — the model only judges the latest screenshot and
+    /// answers the MiniSkydive JSON verdict. Nil on any failure.
+    private func reflect(goal: String, lastAction: String) async -> MiniBrain.Decision? {
+        guard active, !Task.isCancelled, let picture = await picture() else { return nil }
+        let messages = history + [["role": "user", "content": MiniBrain.reflectPrompt(goal: goal, lastAction: lastAction)], picture]
+        var body = setup.body(messages, hands: hands, folds: capture?.pose?.folds == true)
+        body.removeValue(forKey: "tools")
+        body.removeValue(forKey: "tool_choice")
+        body["stream"] = false
+        body["max_tokens"] = 512
+        var request = URLRequest(url: URL(string: "https://api.deepseek.com/chat/completions")!, timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let (data, response) = try? await http.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let content = ((answer["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String
+        else { return nil }
+        return MiniBrain.parseDecision(content)
     }
     private func tell(_ words: String) {
         line.said(words, question: words.hasSuffix("?"))
