@@ -251,7 +251,8 @@ final class TestRun:@unchecked Sendable {
                 // shared can be reset by a concurrent start() while its probe
                 // runs, so trust the state captured at start and re-probe the
                 // external tunnel before claiming the local VPN is off.
-                let external=externalRoute || connector.route.shared || await LoopbackProbe.returns()
+                var external=externalRoute || connector.route.shared
+                if !external {external=await LoopbackProbe.returns()}
                 title=result;info=detail+(routeStarted && !external ? " Local VPN off.":"")
             }
             path.close()
