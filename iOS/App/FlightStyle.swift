@@ -171,7 +171,7 @@ struct FlightCloud: View {
             if moving && !live && !still { power = max(power, 0.30 + 0.18 * breath) }
             GeometryReader { geo in
                 let side: CGFloat = min(geo.size.width, geo.size.height)
-                let swell: CGFloat = reduced ? 1 : CGFloat(0.80 + 0.40 * power + 0.015 * breath)
+                let swell: CGFloat = swellScale(power: power, breath: breath)
                 ZStack {
                     halo(side, power)
                     SkydiveBloom(size: side * 0.92, listening: live,
@@ -193,6 +193,12 @@ struct FlightCloud: View {
         .accessibilityLabel("Microphone level")
         .accessibilityValue(levelText)
         .accessibilityHidden(!live)
+    }
+
+    private func swellScale(power: Double, breath: Double) -> CGFloat {
+        if reduced { return 1 }
+        let value: Double = 0.80 + 0.40 * power + 0.015 * breath
+        return CGFloat(value)
     }
 
     /// Two soft rings that expand and brighten with the voice, Siri-like.
