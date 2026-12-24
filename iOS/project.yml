@@ -36,6 +36,10 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: App/Bridge.h
         LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Alternate icons the owner can pick in Settings. actool compiles
+        # these appiconsets into the bundle; the names below are the
+        # CFBundleAlternateIcons keys passed to setAlternateIconName.
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIconWave AppIconIridescent AppIconSky"
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
         # For the one script below, which removes a file from the app.
         ENABLE_USER_SCRIPT_SANDBOXING: NO
@@ -49,6 +53,25 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: SkyDive
+        # Alternate app icons (Settings → App Icon). Keys are the names
+        # passed to UIApplication.setAlternateIconName; files are the
+        # appiconset names actool compiles. Default (nil) is AppIcon,
+        # the Sky design; AppIconSky is the same artwork kept as an
+        # alternate so the primary can change later without a rename.
+        CFBundleIcons:
+          CFBundlePrimaryIcon:
+            CFBundleIconFiles: [AppIcon]
+            UIPrerenderedIcon: false
+          CFBundleAlternateIcons:
+            Wave:
+              CFBundleIconFiles: [AppIconWave]
+              UIPrerenderedIcon: false
+            Iridescent:
+              CFBundleIconFiles: [AppIconIridescent]
+              UIPrerenderedIcon: false
+            Sky:
+              CFBundleIconFiles: [AppIconSky]
+              UIPrerenderedIcon: false
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         UIUserInterfaceStyle: Light

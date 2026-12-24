@@ -59,6 +59,7 @@ struct SettingsPage: View {
                     action: AppSettings.notifications)
             }
             SettingsLanguage()
+            SettingsAppIcon()
             SettingsVoice()
             SettingsRecording()
             SettingsAssistant()
@@ -250,6 +251,129 @@ private struct SettingsLanguage: View {
     private func check(_ on: Bool) -> some View {
         Image(systemName: on ? "checkmark.circle.fill" : "circle")
             .foregroundStyle(on ? FlightPalette.sea : FlightPalette.detail.opacity(0.4))
+    }
+}
+
+/// Alternate app icons, all drawn from the SkyDive original. The
+/// primary AppIcon is the Sky design, so the picker is three-way:
+/// default Sky, Wave, Iridescent. (AppIconSky in the catalog is the
+/// same Sky artwork, registered as an alternate for later.)
+private struct SettingsAppIcon: View {
+    /// CFBundleAlternateIcons key; nil is the primary icon.
+    @State private var current: String? = UIApplication.shared.alternateIconName
+    @State private var failure: String?
+    @State private var busy = false
+
+    private struct Choice: Identifiable {
+        let id: String
+        let alternateName: String?
+        let iconSet: String
+        let title: String
+        let note: String
+    }
+
+    private var choices: [Choice] {
+        [
+            Choice(id: "sky", alternateName: nil, iconSet: "AppIcon",
+                   title: L.t("Sky (default)", "Sky 天空渐变（默认）"),
+                   note: L.t("Sky-blue gradient background", "浅蓝天空渐变背景")),
+            Choice(id: "wave", alternateName: "Wave", iconSet: "AppIconWave",
+                   title: L.t("Wave", "Wave 声波环"),
+                   note: L.t("Sound-wave rings around the cloud", "云朵外加声波环")),
+            Choice(id: "iridescent", alternateName: "Iridescent", iconSet: "AppIconIridescent",
+                   title: L.t("Iridescent", "Iridescent 虹彩星光"),
+                   note: L.t("Cyan-to-violet sheen with a sparkle", "青紫虹彩加小星光")),
+        ]
+    }
+
+    var body: some View {
+        FlightSection(title: L.key("App Icon", "应用图标"),
+            footer: L.key("iOS asks you to confirm each change. The new icon appears on the Home Screen right away.",
+                          "每次切换 iOS 都会弹系统确认框，属正常现象。确认后主屏幕图标立即更换。")) {
+            ForEach(choices) { choice in
+                row(choice)
+            }
+            if !UIApplication.shared.supportsAlternateIcons {
+                Text(L.t("This iPhone does not support alternate app icons.",
+                         "这台 iPhone 不支持切换应用图标。"))
+                    .font(.footnote).foregroundStyle(FlightPalette.detail)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+            }
+        }
+        .alert(L.t("Couldn’t change the icon", "图标切换失败"),
+               isPresented: Binding(get: { failure != nil },
+                                    set: { if !$0 { failure = nil } })) {
+            Button(L.t("OK", "好"), role: .cancel) { failure = nil }
+        } message: {
+            Text(failure ?? "")
+        }
+    }
+
+    private func row(_ choice: Choice) -> some View {
+        let selected: Bool = current == choice.alternateName
+        return Button { choose(choice) } label: {
+            HStack(spacing: 14) {
+                preview(choice.iconSet)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: choice.title).font(.body.weight(.medium))
+                    Text(verbatim: choice.note).font(.footnote)
+                        .foregroundStyle(FlightPalette.detail)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selected ? FlightPalette.sea : FlightPalette.detail.opacity(0.4))
+            }
+            .padding(.horizontal, 16).padding(.vertical, 10)
+            .frame(minHeight: 64).contentShape(Rectangle())
+        }
+        .buttonStyle(RowButton())
+        .disabled(busy || !UIApplication.shared.supportsAlternateIcons)
+        .accessibilityIdentifier("flight.icon." + choice.id)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    /// Real artwork when actool left it as loose files in the bundle
+    /// (AppIconWave@2x.png and friends); SF Symbol placeholder otherwise.
+    @ViewBuilder
+    private func preview(_ iconSet: String) -> some View {
+        if let image = Self.bundledIcon(iconSet) {
+            Image(uiImage: image).resizable().scaledToFill()
+                .frame(width: 44, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: "app.fill").font(.system(size: 30))
+                .foregroundStyle(FlightPalette.action)
+                .frame(width: 44, height: 44)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private static func bundledIcon(_ iconSet: String) -> UIImage? {
+        if let named = UIImage(named: iconSet) { return named }
+        let files = (try? FileManager.default.contentsOfDirectory(
+            atPath: Bundle.main.bundlePath)) ?? []
+        let match = files.filter { $0.hasPrefix(iconSet) && $0.hasSuffix(".png") }
+            .sorted().last
+        guard let match else { return nil }
+        let path = Bundle.main.bundlePath + "/" + match
+        return UIImage(contentsOfFile: path)
+    }
+
+    private func choose(_ choice: Choice) {
+        guard !busy, current != choice.alternateName else { return }
+        busy = true
+        UIApplication.shared.setAlternateIconName(choice.alternateName) { error in
+            DispatchQueue.main.async {
+                busy = false
+                if let error {
+                    failure = error.localizedDescription
+                } else {
+                    current = UIApplication.shared.alternateIconName
+                }
+            }
+        }
     }
 }
 

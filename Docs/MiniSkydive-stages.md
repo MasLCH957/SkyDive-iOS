@@ -59,3 +59,19 @@ Live), reusing the existing Gesture/perform channel for tool calls.
   router / advanced pages, fault catalogue messages, setup-details long
   copy, guide footnotes, status strings produced inside FlightLive/
   FlightModel, error messages, voice-engine names/notes, About footer.
+
+## App icon switching
+
+- Settings → App Icon: three-way picker over artwork derived from the
+  SkyDive original (JuanQuenga/skydive-ios) — Sky sky-gradient
+  (primary `AppIcon`, default), Wave sound-wave rings
+  (`AppIconWave`), Iridescent sheen with sparkle
+  (`AppIconIridescent`). `AppIconSky` (same Sky artwork) is also
+  registered as an alternate in `iOS/project.yml`
+  (`ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` +
+  `CFBundleIcons/CFBundleAlternateIcons`: Wave/Iridescent/Sky).
+- Switching uses `UIApplication.setAlternateIconName`; iOS shows its
+  own confirmation alert. Current selection reads
+  `alternateIconName`; failures surface an alert. Previews load the
+  compiled icon files from the bundle when present, SF Symbol
+  otherwise. Not yet device-verified.
