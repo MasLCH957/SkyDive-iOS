@@ -141,7 +141,7 @@ import AVFAudio
     /// Without notifications there is no other way to show a question.
     private func comeForward() async {
         guard phase == .live,app.applicationState != .active,let driver,let own=Bundle.main.bundleIdentifier else {return}
-        _=await driver.issue(.open("SkyDive-iOS"),app:own,before:now+3)
+        _=await driver.issue(.open("SkyDive"),app:own,before:now+3)
     }
     func dismissError(){fault=nil;status="";checked=false}
     func clear(){guard phase == .idle else {return};dismissError();lastAnswer=nil}
@@ -339,7 +339,7 @@ import AVFAudio
     }
     /// iOS closes its pairing service while cellular is the only network. It
     /// opens again on Wi-Fi or offline, and a link made then keeps working after
-    /// cellular returns. The owner changes the setting, never SkyDive-iOS.
+    /// cellular returns. The owner changes the setting, never SkyDive.
     private func leaveCellular(_ id:UUID,path:FlightPath) async throws {
         path.mark("waiting-off")
         restoreData=true
@@ -556,7 +556,7 @@ import AVFAudio
                     await self.followFold(id,driver:control)
                     guard self.app.applicationState == .active else {throw CancellationError()}
                     path.mark("pre-service")
-                    self.status="Keep SkyDive-iOS open."
+                    self.status="Keep SkyDive open."
                     self.audit("connecting")
                     try await service.connect(account:self.account,capture:screen,earlier:nil)
                 } catch is CancellationError {if self.ticket==id {self.stop()}}
@@ -945,7 +945,7 @@ final class MicRoute:@unchecked Sendable {
     /// Mean square levels: the room before the voice, and while it speaks.
     private var room=0.0,heard=0.0,count=0.0
     func use(_ next:any VoiceInput){lock.withLock{input=next}}
-    /// SkyDive-iOS is about to speak. Muted, the call gets silence, not a gap.
+    /// SkyDive is about to speak. Muted, the call gets silence, not a gap.
     func speaking(muted:Bool){lock.withLock{
         if !speaking {heard=0;count=0}
         speaking=true;self.muted=muted

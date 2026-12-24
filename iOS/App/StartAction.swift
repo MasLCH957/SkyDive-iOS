@@ -5,7 +5,7 @@ import Observation
 /// It starts whichever AI its owner picked. Saved shortcuts keep the type's name.
 struct StartSkydive: AppIntent {
     static let title: LocalizedStringResource = "Start a Call"
-    static let description = IntentDescription("Opens SkyDive-iOS and starts a call. During a call, it ends the call.")
+    static let description = IntentDescription("Opens SkyDive and starts a call. During a call, it ends the call.")
     /// The app has to be in front, because its owner approves sharing there.
     static var supportedModes: IntentModes { .foreground }
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication

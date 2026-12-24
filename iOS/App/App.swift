@@ -75,7 +75,7 @@ struct FlightView: View {
                         Text(
                             model.info.isEmpty
                                 ? (model.paired
-                                    ? "Keep your hands off the blue target. SkyDive-iOS will tap it for you."
+                                    ? "Keep your hands off the blue target. SkyDive will tap it for you."
                                     : "Pair this iPhone to try one tap here.") : model.info
                         )
                         .font(.body).foregroundStyle(FlightPalette.detail).lineSpacing(2)

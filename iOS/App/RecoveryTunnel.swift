@@ -65,7 +65,7 @@ import Foundation
                 config.serverAddress="This iPhone"
                 config.disconnectOnSleep=true
                 manager.protocolConfiguration=config
-                manager.localizedDescription="SkyDive-iOS Local"
+                manager.localizedDescription="SkyDive Local"
             }
             if !manager.isEnabled || manager.isOnDemandEnabled {
                 manager.isOnDemandEnabled=false

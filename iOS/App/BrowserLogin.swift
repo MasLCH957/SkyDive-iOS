@@ -97,7 +97,7 @@ import CryptoKit
                     self.close(connection); return
                 }
                 let code = fields.first(where:{ $0.name == "code" })?.value
-                let response = "HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nYou can return to SkyDive-iOS."
+                let response = "HTTP/1.1 200 OK\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nYou can return to SkyDive."
                 connection.send(content:Data(response.utf8),completion:.contentProcessed { _ in connection.cancel() })
                 if let code, !code.isEmpty { self.events.continuation.yield(code) }
                 else { self.events.continuation.finish(throwing:GlideError.account("Sign-in wasn’t approved.")) }

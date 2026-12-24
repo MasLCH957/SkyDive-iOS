@@ -204,7 +204,7 @@ struct LiveView: View {
             Spacer(minLength: 4)
             HStack(spacing: 5) {
                 FlightPointer().fill(FlightPalette.ink).frame(width: 20, height: 20).accessibilityHidden(true)
-                Text("SkyDive-iOS").font(.title3.weight(.bold)).tracking(-0.65)
+                Text("SkyDive").font(.title3.weight(.bold)).tracking(-0.65)
                     .lineLimit(1).minimumScaleFactor(0.72).accessibilityAddTraits(.isHeader)
             }.padding(.trailing, 5)
             Spacer(minLength: 4)
@@ -292,12 +292,12 @@ struct LiveView: View {
             }
             if shouldCheck { return "Check that iOS can open apps and handle taps before you sign in." }
             if !model.signedIn { return "This iPhone is ready. Connect your account to use Skydive." }
-            if micDenied { return "Allow microphone access for SkyDive-iOS in Settings." }
+            if micDenied { return "Allow microphone access for SkyDive in Settings." }
             if model.checked { return "Your iPhone is ready. The local VPN is off." }
             return "Say what you need when the Home Screen appears."
         case .sharing: return "Turn on Microphone, choose Share Entire Screen, then close the panel."
         case .live: return "Use any app while I work. Come back here to reply or stop."
-        case .waking, .connecting: return "Keep SkyDive-iOS open."
+        case .waking, .connecting: return "Keep SkyDive open."
         case .testing: return "Keep this screen visible."
         case .stopping: return "Closing the microphone and screen share."
         }

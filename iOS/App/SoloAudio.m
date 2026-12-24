@@ -149,7 +149,7 @@ enum { Rate = 48000, Packet = Rate / 100, Capacity = Packet * 48 };
         _queue = [[SoloInputQueue alloc] init];
         SoloInputQueue *queue = _queue;
         NSThread *worker = [[NSThread alloc] initWithBlock:^{ [queue run]; }];
-        worker.name = @"SkyDive-iOS microphone";
+        worker.name = @"SkyDive microphone";
         worker.qualityOfService = NSQualityOfServiceUserInitiated;
         [worker start];
     }

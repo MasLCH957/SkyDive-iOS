@@ -276,7 +276,7 @@ struct SpeedCheckView: UIViewControllerRepresentable {
     /// Home, then this app again. The lookups in between run in the background,
     /// which is where a session lives.
     private func trip(_ driver: FlightDriver) async {
-        let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "SkyDive-iOS"
+        let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "SkyDive"
         var t = now
         note("resolveOwnName", await driver.resolve(name) == Bundle.main.bundleIdentifier)
         note("resolveFirst", spread([now - t]))

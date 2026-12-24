@@ -43,7 +43,7 @@ import Foundation
         try host.check()
         finding.localNetworkDenied=hints.denied
         finding.developerMode=DeveloperMode.enabled()
-        path.fact("Route",route.shared ? "your VPN":"SkyDive-iOS Local")
+        path.fact("Route",route.shared ? "your VPN":"SkyDive Local")
         if route.displaced {path.fact("Other VPN","was connected")}
         path.fact("Developer Mode",finding.developerMode.map{$0 ? "on":"off"} ?? "not reported")
         path.fact("Pairing service",hints.denied ? "Local Network is off" :

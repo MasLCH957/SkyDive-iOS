@@ -297,7 +297,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
             let granted = await AVAudioApplication.requestRecordPermission()
             guard let self, stage == .permission else { return }
             guard granted else {
-                let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "SkyDive-iOS"
+                let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "SkyDive"
                 end("Allow Microphone in Settings → Apps → \(name).")
                 return
             }

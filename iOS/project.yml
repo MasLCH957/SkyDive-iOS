@@ -42,7 +42,7 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: SkyDive-iOS
+        CFBundleDisplayName: SkyDive
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         UIUserInterfaceStyle: Light
@@ -53,9 +53,9 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         NSLocalNetworkUsageDescription: Pair this iPhone for on-device control while you share your screen with Skydive.
-        NSCameraUsageDescription: "The WebRTC library supports camera video. SkyDive-iOS shares only your screen and microphone during a session and does not request camera access."
+        NSCameraUsageDescription: "The WebRTC library supports camera video. SkyDive shares only your screen and microphone during a session and does not request camera access."
         NSMicrophoneUsageDescription: Your voice is recognized by iOS and the shared screen goes to DeepSeek during your session.
-        NSSpeechRecognitionUsageDescription: SkyDive-iOS uses iOS speech recognition to hear your commands.
+        NSSpeechRecognitionUsageDescription: SkyDive uses iOS speech recognition to hear your commands.
         UIBackgroundModes: [audio, screen-capture]
         NSBonjourServices: ["_remotepairing-pairable-host._tcp", "_remotepairing._tcp"]
         BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).pairing.*"]

@@ -265,7 +265,7 @@ import Speech
             let ok = await deliver([gesture])
             timings.append(String(format: "instant %@ %.2fs after the voice, took %.2fs", ok ? "done" : "failed", started - quietAt, now - started))
             if ok {
-                history.append(["role": "user", "content": "The owner says: " + words + "\n(SkyDive-iOS already did that by itself.)"])
+                history.append(["role": "user", "content": "The owner says: " + words + "\n(SkyDive already did that by itself.)"])
                 history.append(["role": "assistant", "content": "OK."])
                 onStep?(.success)
             } else if !Task.isCancelled { await serve(words, gate: Gate(open: true)) }
@@ -760,7 +760,7 @@ final class RouterEars: @unchecked Sendable {
         }
         guard status == .authorized, let recognizer, recognizer.isAvailable else {
             mayRetry = false
-            throw GlideError.account("Allow Speech Recognition for SkyDive-iOS in Settings \u{2192} Privacy & Security.")
+            throw GlideError.account("Allow Speech Recognition for SkyDive in Settings \u{2192} Privacy & Security.")
         }
         onDevice = recognizer.supportsOnDeviceRecognition
         start()

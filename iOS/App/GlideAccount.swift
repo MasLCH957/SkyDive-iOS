@@ -170,7 +170,7 @@ struct SessionVault {
         request.setValue("Bearer " + current.access, forHTTPHeaderField:"Authorization")
         request.setValue(current.accountID, forHTTPHeaderField:"ChatGPT-Account-Id")
         request.setValue("application/json", forHTTPHeaderField:"Content-Type")
-        request.setValue("SkyDive-iOS/1.0 (iOS) SkydiveEvents/1",forHTTPHeaderField:"User-Agent")
+        request.setValue("SkyDive/1.0 (iOS) SkydiveEvents/1",forHTTPHeaderField:"User-Agent")
         request.setValue("mobiledive",forHTTPHeaderField:"originator")
         // Freefall's macOS command vocabulary maps mouse motion to touch coordinates.
         let computer: [String:Any] = ["platform":"macos","reasoning_effort":"low","command_extensions":["hangup"],
