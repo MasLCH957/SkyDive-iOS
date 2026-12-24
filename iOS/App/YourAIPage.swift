@@ -12,7 +12,7 @@ struct YourAIPage: View {
         FlightPage(title: "Your AI", id: "ai.done", close: close) {
             VStack(spacing: 10) {
                 Choice(title: "Skydive", note: "On your ChatGPT plan", chosen: brain == .skydive, id: "ai.skydive") { use(.skydive) }
-                Choice(title: "DeepSeek direct", note: "Your key, iOS speech. Experimental", chosen: brain == .mix, id: "ai.mix") { use(.mix) }
+                Choice(title: "Your own API", note: "Any OpenAI-compatible endpoint, iOS speech", chosen: brain == .mix, id: "ai.mix") { use(.mix) }
             }
             if brain == .mix { MixSections(setup: $setup) } else {
                 Text("OpenAI hears you and sees your screen.").modifier(SmallPrint())
@@ -61,6 +61,10 @@ private struct MixSections: View {
     var body: some View {
         FlightSection(footer: footer) { Tradeoff(setup: $setup).padding(18) }
         FlightSection {
+            NavigationLink { ProviderPage(setup: $setup) } label: {
+                FlightRow(title: "API provider", note: "\(setup.provider.name) · \(setup.provider.model)", icon: "server.rack", hue: .mint) { RowArrow() }
+            }
+            .buttonStyle(RowButton()).accessibilityIdentifier("ai.provider")
             NavigationLink { HandsPage(hands: $setup.hands) } label: {
                 FlightRow(title: "Sees and taps", note: "\(setup.hands.name)", icon: "hand.tap.fill", hue: .sky) { RowArrow() }
             }
@@ -79,6 +83,7 @@ private struct MixSections: View {
             if let last {
                 FlightRow(title: "Last call", note: "\(words(last))", icon: "clock.fill", hue: .lilac)
             }
+            if setup.provider.isDeepSeek {
             Link(destination: URL(string: "https://platform.deepseek.com/usage")!) {
                 FlightRow(title: "DeepSeek balance", icon: "creditcard.fill", hue: .mint) {
                     HStack(spacing: 6) {
@@ -88,8 +93,16 @@ private struct MixSections: View {
                 }
             }
             .buttonStyle(RowButton())
+            }
         }
         .task { credit = await RouterCatalog.credit() }
+        // Picking a model by hand retargets the current provider at it.
+        .onChange(of: setup.hands) { _, hands in
+            guard hands.id != setup.provider.model else { return }
+            var provider = setup.provider
+            provider.model = hands.id
+            setup.provider = provider
+        }
     }
     private var footer: LocalizedStringKey? {
         if setup.hands.passed == nil { return "Not tested by us." }
@@ -197,7 +210,7 @@ private struct HandsPage: View {
             if !RouterModel.tested.contains(where: { $0.id == hands.id }), query.isEmpty {
                 FlightSection(title: "Your pick", inset: 18) { row(hands) }
             }
-            FlightSection(title: "Models", footer: "Direct DeepSeek build.", inset: 18) {
+            FlightSection(title: "Models", footer: "Pick a provider under API provider; the model must support image input and tool calls.", inset: 18) {
                 if found.isEmpty {
                     Text(failed ? "Couldn’t load the list. Check your connection." : others.isEmpty ? "Loading…" : "No match.")
                         .font(.subheadline).foregroundStyle(FlightPalette.detail).padding(18).frame(maxWidth: .infinity, alignment: .leading)

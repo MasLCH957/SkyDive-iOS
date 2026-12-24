@@ -5,7 +5,7 @@ import Speech
 
 /// A call without one live model. Streaming speech recognition listens, and a
 /// fast vision model does the steps. Speech is iOS on-device recognition;
-/// the model is DeepSeek direct. Each step sees only the newest screen, so an old one can't mislead it.
+/// the model is any OpenAI-compatible endpoint the owner configured. Each step sees only the newest screen, so an old one can't mislead it.
 @MainActor final class RouterCall: PhoneCall {
     private let microphone = LiveVoice(rate: 16_000)
     var voice: any VoiceInput { microphone }
@@ -71,7 +71,7 @@ import Speech
     // MARK: Line
 
     func connect(account: GlideAccount, capture: PhoneCapture, earlier: String?) async throws {
-        guard let key = RouterVault.read() else { throw GlideError.account("Connect DeepSeek first.") }
+        guard let key = RouterVault.read() else { throw GlideError.account("Connect \(setup.provider.name) first.") }
         self.key = key
         self.capture = capture
         history.removeAll { $0["role"] as? String == "system" }
@@ -108,7 +108,7 @@ import Speech
                 errors += 1
                 if let fault = error as? FlightFault {
                     if !greeted || failures > 4 { mayRejoin = ears.mayRetry; throw fault }
-                } else if !greeted, failures > 1 { throw FlightFault.service("Couldn’t reach DeepSeek.", by: "DeepSeek") }
+                } else if !greeted, failures > 1 { throw FlightFault.service("Couldn’t reach \(setup.provider.name).", by: setup.provider.name) }
                 onTrouble?("ears \(failures)")
                 try await Task.sleep(for: .milliseconds(200 * failures * failures))
             }
@@ -446,7 +446,8 @@ import Speech
         body.removeValue(forKey: "tool_choice")
         body["stream"] = false
         body["max_tokens"] = 512
-        var request = URLRequest(url: URL(string: "https://api.deepseek.com/chat/completions")!, timeoutInterval: 20)
+        guard let chat = setup.provider.chatURL else { return nil }
+        var request = URLRequest(url: chat, timeoutInterval: 20)
         request.httpMethod = "POST"
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -605,7 +606,8 @@ import Speech
     /// With `watch`, a screen that moves on ends this with `Moved`, so a new
     /// picture can go out at once instead of an answer to an old one.
     private func ask(_ messages: [[String: Any]], watch: Bool) throws -> AsyncThrowingStream<Piece, Error> {
-        var request = URLRequest(url: URL(string: "https://api.deepseek.com/chat/completions")!, timeoutInterval: 20)
+        guard let chat = setup.provider.chatURL else { return nil }
+        var request = URLRequest(url: chat, timeoutInterval: 20)
         request.httpMethod = "POST"
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -624,12 +626,12 @@ import Speech
                         for try await byte in bytes { reply.append(byte); if reply.count > 600 { break } }
                         self?.timings.append("HTTP \(status) " + String(decoding: reply, as: UTF8.self))
                         #endif
-                        throw Refusal(status: status)
+                        throw Refusal(status: status, name: self?.setup.provider.name ?? "The provider")
                     }
                     for try await line in bytes.lines {
                         guard line.hasPrefix("data: "), line != "data: [DONE]",
                               let event = (try? JSONSerialization.jsonObject(with: Data(line.dropFirst(6).utf8))) as? [String: Any] else { continue }
-                        if let error = event["error"] as? [String: Any] { throw Refusal(status: error["code"] as? Int ?? 500) }
+                        if let error = event["error"] as? [String: Any] { throw Refusal(status: error["code"] as? Int ?? 500, name: self?.setup.provider.name ?? "The provider") }
                         if let cost = (event["usage"] as? [String: Any])?["cost"] as? Double { self?.spent += cost }
                         let delta = ((event["choices"] as? [[String: Any]])?.first?["delta"]) as? [String: Any]
                         var piece = Piece(text: delta?["content"] as? String)
@@ -674,20 +676,22 @@ import Speech
 
     struct Refusal: Error {
         let status: Int
+        var name = "The provider"
         var fault: FlightFault {
             switch status {
-            case 400: .service("DeepSeek turned down the request settings.", by: "DeepSeek")
-            case 401: .account("DeepSeek didn’t accept the saved key. Connect it again.", at: "DeepSeek")
-            case 404: .service("DeepSeek has no such model or endpoint.", by: "DeepSeek")
-            case 402: .service("Your DeepSeek balance has run out.", by: "DeepSeek")
-            case 403: .service("This DeepSeek key isn’t allowed to use the model.", by: "DeepSeek")
-            default: FlightFault.service("DeepSeek couldn’t do that step.", by: "DeepSeek").traced("HTTP \(status)")
+            case 400: .service("\(name) turned down the request settings. Check the model name.", by: name)
+            case 401: .account("\(name) didn’t accept the saved key. Connect it again.", at: name)
+            case 404: .service("\(name) has no such model or endpoint. Check the base URL and model name.", by: name)
+            case 402: .service("Your \(name) balance has run out.", by: name)
+            case 403: .service("This \(name) key isn’t allowed to use the model.", by: name)
+            default: FlightFault.service("\(name) couldn’t do that step.", by: name).traced("HTTP \(status)")
             }
         }
     }
     /// Opens the connection before the first request needs it.
     private func warm() {
-        var request = URLRequest(url: URL(string: "https://api.deepseek.com/user/balance")!, timeoutInterval: 8)
+        guard let check = setup.provider.checkURL else { return }
+        var request = URLRequest(url: check, timeoutInterval: 8)
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         let http = http
         Task.detached { _ = try? await http.data(for: request) }

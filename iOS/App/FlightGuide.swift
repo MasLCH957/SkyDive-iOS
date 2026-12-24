@@ -56,7 +56,7 @@ struct FlightGuide: View {
             return "Try a tap here, or finish setup and start talking to Skydive."
         }
         if verified {
-            return model.brain.routed ? "Connect DeepSeek to use your own key." : "Connect ChatGPT to use Skydive."
+            return model.brain.routed ? "Connect your API to use your own key." : "Connect ChatGPT to use Skydive."
         }
         return "You’re paired. Let’s make sure Skydive can control your iPhone."
     }
@@ -232,11 +232,11 @@ struct FlightGuide: View {
     /// Either account is enough.
     @ViewBuilder private var accounts: some View {
         if model.brain.routed {
-            button("Connect DeepSeek", "connect", action: router)
+            button("Connect your API", "connect", action: router)
             other("Use ChatGPT instead") { model.signIn(.skydive) }
         } else {
             button("Connect ChatGPT", "connect") { model.signIn() }
-            other("Use DeepSeek instead", action: router)
+            other("Use your own API instead", action: router)
         }
     }
     private func other(_ label: LocalizedStringKey, action: @escaping () -> Void) -> some View {

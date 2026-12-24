@@ -25,7 +25,7 @@ struct LiveView: View {
     private enum Panel: String, Identifiable {
         case settings = "Settings"
         case help = "How it works"
-        case router = "DeepSeek"
+        case router = "Your API"
         var id: String { rawValue }
     }
 

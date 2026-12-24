@@ -66,6 +66,28 @@ struct RouterSetup: Codable, Equatable, Sendable {
         var foresees: Bool { self == .scribe3 }
     }
     var hands: RouterModel
+    /// Saved OpenAI-compatible endpoints and which one is in use. Optional
+    /// so a setup saved before providers existed still opens; it then reads
+    /// as the DeepSeek preset, keeping its saved key.
+    private var savedProviders: [APIProvider]?
+    private var currentProviderID: String?
+    var providers: [APIProvider] {
+        get { savedProviders ?? [.deepseek] }
+        set { savedProviders = newValue }
+    }
+    var provider: APIProvider {
+        get { providers.first { $0.id == currentProviderID } ?? providers.first ?? .deepseek }
+        set {
+            if let at = providers.firstIndex(where: { $0.id == newValue.id }) { providers[at] = newValue }
+            else { providers.append(newValue) }
+            currentProviderID = newValue.id
+            hands = newValue.isDeepSeek && newValue.model == APIProvider.deepseek.model
+                ? RouterModel.tested[0]
+                : RouterModel(id: newValue.model, name: newValue.model, maker: newValue.name,
+                              pixels: RouterModel.counted(newValue.model),
+                              chains: newValue.model.hasPrefix("openai/") || newValue.kind == .openai ? true : nil)
+        }
+    }
     /// Speed/accuracy place. One DeepSeek model serves all three, so the
     /// place is stored itself instead of being read off the model.
     var pace: Preset?
@@ -88,9 +110,10 @@ struct RouterSetup: Codable, Equatable, Sendable {
     /// Everything in a request but its words, picture and tools.
     func options(for hands: RouterModel) -> [String: Any] {
         var body: [String: Any] = [
-            "model": "deepseek-flash", "stream": true, "temperature": tuning.temperature ?? 0, "max_tokens": 2048, "tool_choice": "auto",
-            "thinking": ["type": "disabled"],
+            "model": provider.model, "stream": true, "temperature": tuning.temperature ?? 0, "max_tokens": 2048, "tool_choice": "auto",
         ]
+        // DeepSeek-only switch; other services reject unknown fields.
+        if provider.isDeepSeek { body["thinking"] = ["type": "disabled"] }
         func add(_ json: String?) {
             for (key, value) in RouterTuning.object(json) ?? [:] where !["messages", "tools", "stream"].contains(key) {
                 // Naming a provider shouldn't lose the rest of our rules for them.
@@ -98,7 +121,7 @@ struct RouterSetup: Codable, Equatable, Sendable {
             }
         }
         add(tuning.json)
-        body["model"] = "deepseek-flash"
+        body["model"] = provider.model
         body.removeValue(forKey: "provider")
         body.removeValue(forKey: "reasoning")
         body.removeValue(forKey: "usage")
@@ -156,7 +179,8 @@ struct RouterTally: Codable, Equatable, Sendable {
     }
 }
 
-/// DeepSeek direct: one model, balance checked against DeepSeek.
+/// Any OpenAI-compatible endpoint. DeepSeek reports a balance; the rest
+/// are checked by listing their models.
 enum RouterCatalog {
     static func models() async throws -> [RouterModel] { RouterModel.tested }
     /// Only models that can see a picture and answer with steps.
@@ -188,13 +212,22 @@ enum RouterCatalog {
         if plain != id { found = RouterModel(id: id, name: "\(found.name) (\(id.dropFirst(plain.count + 1)))", maker: found.maker, pixels: found.pixels, chains: found.chains, reasoning: found.reasoning) }
         return found
     }
-    /// What is left on the key, in dollars. Nil when it has no limit.
-    static func credit() async -> Double? { nil }
-    static func accepts(_ key: String) async throws -> Bool {
-        (try await about(key).1 as? HTTPURLResponse)?.statusCode == 200
+    /// What is left on the key, in dollars. Only DeepSeek says; nil else.
+    @MainActor static func credit() async -> Double? {
+        let provider = RouterSetup.saved.provider
+        guard provider.isDeepSeek, let key = RouterVault.read() else { return nil }
+        guard let (data, response) = try? await about(key, provider: provider),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let infos = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["balance_infos"] as? [[String: Any]]
+        else { return nil }
+        return infos.compactMap { Double($0["total_balance"] as? String ?? "") }.first
     }
-    private static func about(_ key: String) async throws -> (Data, URLResponse) {
-        var request = URLRequest(url: URL(string: "https://api.deepseek.com/user/balance")!, timeoutInterval: 10)
+    static func accepts(_ key: String, provider: APIProvider) async throws -> Bool {
+        (try await about(key, provider: provider).1 as? HTTPURLResponse)?.statusCode == 200
+    }
+    private static func about(_ key: String, provider: APIProvider) async throws -> (Data, URLResponse) {
+        guard let url = provider.checkURL else { throw GlideError.account("That base URL isn’t a web address.") }
+        var request = URLRequest(url: url, timeoutInterval: 10)
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         return try await URLSession(configuration: .ephemeral).data(for: request)
     }

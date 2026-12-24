@@ -33,7 +33,7 @@ enum RouterProbe {
     private static let target = (column: 2, row: 1), columns = 3, rows = 4
 
     static func run(_ setup: RouterSetup) async -> Outcome {
-        guard let key = RouterVault.read() else { return .failed("Connect DeepSeek first.") }
+        guard let key = RouterVault.read(setup.provider) else { return .failed("Connect \(setup.provider.name) first.") }
         guard let image = keypad().cgImage, let photo = ScreenPatch.photo(image, tall: setup.pictureSide) else { return .missed }
         let hands = setup.fitted, size = (Double(photo.width), Double(photo.height))
         var body = setup.body([["role": "user", "content": [
@@ -41,7 +41,8 @@ enum RouterProbe {
             ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + photo.data.base64EncodedString()]],
         ] as [[String: Any]]]], hands: hands, folds: false)
         body["stream"] = false
-        var request = URLRequest(url: URL(string: "https://api.deepseek.com/chat/completions")!, timeoutInterval: 30)
+        guard let chat = setup.provider.chatURL else { return .failed("That base URL isn’t a web address.") }
+        var request = URLRequest(url: chat, timeoutInterval: 30)
         request.httpMethod = "POST"
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -55,9 +56,9 @@ enum RouterProbe {
         let answer = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200, answer?["error"] == nil else {
-            // DeepSeek names the setting that didn't fit.
-            if let words = (answer?["error"] as? [String: Any])?["message"] as? String, !words.isEmpty { return .failed("DeepSeek says: " + words.prefix(200)) }
-            return .failed(RouterCall.Refusal(status: status == 200 ? 500 : status).fault.message)
+            // The provider names the setting that didn't fit.
+            if let words = (answer?["error"] as? [String: Any])?["message"] as? String, !words.isEmpty { return .failed("\(setup.provider.name) says: " + words.prefix(200)) }
+            return .failed(RouterCall.Refusal(status: status == 200 ? 500 : status, name: setup.provider.name).fault.message)
         }
         let message = (answer?["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any]
         guard let call = (message?["tool_calls"] as? [[String: Any]])?.first?["function"] as? [String: Any],
