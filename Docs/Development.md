@@ -35,3 +35,20 @@ Give it a new code in `FlightFault.swift`, a title of at most 38 characters, one
 Increment CURRENT_PROJECT_VERSION in iOS/project.yml for both targets. Keep MARKETING_VERSION at 1.0 for this beta. Archive the MobileDive scheme with Release and a generic iOS destination. Run `python3 Tests/Flight/archive.py path/to/MobileDive.xcarchive`, export using App Store Connect signing with automatic build renumbering off, and verify the final app and extension signatures. Preserve the camera purpose string for the linked WebRTC SDK even though the app does not request camera access.
 
 Upload only with authorization. Check processing and the account holder’s export declaration before requesting external review. Describe the independent login, device control, local tunnel and developer support flow accurately. An accepted upload does not establish on-device behavior.
+
+## Free sideload build path (fork)
+
+## Free sideload build path
+
+SkyDive `main` builds without a paid Apple Developer team: a free macOS CI runner produces an unsigned IPA, and sideloading signs it with a free Apple ID (7-day signature). No tunnel extension is included; the local control channel is LocalDevVPN, the brain is any OpenAI-compatible API called directly with the user's own key, and speech recognition is iOS native.
+
+Verified path:
+
+- Codemagic free tier (250 minutes/month at the time of writing; no card attached) is the working builder. Pre-merge free-sideload builds 2 and 5 succeeded on 2026-12-24; exact artifact sizes and SHA256 values are recorded in [STATE.md](../STATE.md). Record each new `main` build number, commit and result there — a successful CI build alone does not verify on-device behavior.
+- GitHub Actions was tried first: the `xcode-27` runner pool never allocated a machine in the recorded attempts, and scheduled workflows do not fire. Treat GitHub Actions as unreliable until a successful run is recorded in STATE.md.
+- The Metal Toolchain must be installed on the runner before building (`VoiceGlowShaders.metal`, `Orb.metal`); missing it fails the build with exit 65. `codemagic.yaml` in the repository root handles this.
+- Swift type-checker timeouts have failed builds before (orb expressions, builds 15/16): break up large expressions and annotate numeric types instead of raising timeouts blindly.
+- WSL cannot build this iOS app. Xcode is macOS-only, so use a Mac or a macOS CI runner.
+- Sideloading replaces the TestFlight build with the same Bundle ID and requires pairing again. Free Apple ID signatures expire after 7 days; re-signing is maintenance, not a regression.
+
+After installing a new sideloaded build, record the result in [STATE.md](../STATE.md): build number, install method, pairing result, LocalDevVPN connection, Pair / Check result, permissions granted, and the exact voice task tested, including failures. One build's test does not generalize to later builds.

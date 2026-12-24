@@ -1,54 +1,102 @@
 <p align="center"><img src="Website/public/dive.png" alt="" width="86"></p>
-<h1 align="center">Mobile Dive</h1>
-<p align="center">Talk to Skydive and watch it tap, swipe, type and switch apps on your iPhone.</p>
-<p align="center"><a href="https://mobile-dive.web.app/">Website</a> · <a href="https://testflight.apple.com/join/v1aUvTQM">TestFlight</a> · <a href="https://mobile-dive.web.app/#setup">Setup</a> · <a href="Docs/Development.md">Build from source</a></p>
+<h1 align="center">SkyDive</h1>
+<p align="center"><strong>Talk to your iPhone in Chinese, watch it tap, swipe and type for you.</strong></p>
+<p align="center">Any OpenAI-compatible API. No paid Apple Developer account. Free sideload.</p>
 
 <p align="center">
-  <img width="28%" src="Website/public/ready.webp" alt="Mobile Dive ready to start">
+  <a href="#quick-start"><img src="https://img.shields.io/badge/iOS-27%2B-334155?style=flat-square&logo=apple&logoColor=white" alt="iOS 27+" /></a>
+  <a href="#features"><img src="https://img.shields.io/badge/AI-any%20OpenAI--compatible%20API-4d6bfe?style=flat-square" alt="Any OpenAI-compatible API" /></a>
+  <a href="Docs/Development.md"><img src="https://img.shields.io/badge/Build-Codemagic%20free%20tier-f59e0b?style=flat-square" alt="Codemagic free tier build" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-475569?style=flat-square" alt="Apache-2.0 License" /></a>
+</p>
+
+<p align="center">
+  <strong>English</strong> &nbsp;|&nbsp; <a href="README.zh-CN.md">简体中文</a>
+</p>
+
+<p align="center">
+  <img width="28%" src="Website/public/ready.webp" alt="Ready to start">
   <img width="28%" src="Website/public/listening.webp" alt="Listening during a session">
   <img width="28%" src="Website/public/reply.webp" alt="Answer to 83 times 17">
 </p>
 
-**Starting with 1.0 (14), Mobile Dive runs on the iPhone itself.** If TestFlight still offers build 11, wait for the standalone update. Updating replaces the previous companion. You’ll set up your phone again. [Previous companion source](https://github.com/PallavAg/mobile-dive/tree/eaf5c9b414c2580a1f7b176abfa00a6922f8db22).
+SkyDive is maintained by **Mas (MasLCH957)**. It merges three open-source projects into one app on `main` (see [CREDITS.md](CREDITS.md)): the [PallavAg/mobile-dive](https://github.com/PallavAg/mobile-dive) body (on-device pairing, screen sharing, touch control), the minimal legacy interface from [JuanQuenga/skydive-ios](https://github.com/JuanQuenga/skydive-ios), and the agent discipline of [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive). Upstream Mobile Dive connects to ChatGPT (Skydive) or OpenRouter and ships through TestFlight with a tunnel extension. SkyDive takes a different path, built for a free Apple ID and a Chinese-speaking user:
 
-## First call
+| | Upstream Mobile Dive | SkyDive (`main`) |
+|---|---|---|
+| Brain | ChatGPT / Skydive, or OpenRouter models | **Any OpenAI-compatible API** — DeepSeek / OpenAI / OpenRouter presets or custom Base URL + key + model, multiple saved profiles |
+| Ears | OpenAI realtime / ElevenLabs | **iOS native speech recognition** (zh-CN, on-device first, server fallback) |
+| Agent | — | MiniSkydive discipline: reflection check, anti-loop guard, Chinese instant/stop commands, screenshot marks, cross-session memory |
+| Distribution | TestFlight, signed | **Unsigned IPA, free sideload** (7-day free Apple ID signature) |
+| Local channel | Embedded tunnel extension | **LocalDevVPN**, no tunnel extension in the IPA |
+| Cost | ChatGPT plan or OpenRouter usage | Your own API usage only |
 
-1. Start on trusted Wi-Fi with an unlocked iPhone on iOS 27 or later. Tap **Pair this iPhone**, allow Local Network and approve Mobile Dive in Settings → Privacy & Security → Developer Mode. Restart if prompted. [No Developer Mode?](Docs/Troubleshooting.md#no-developer-mode)
-2. Tap **Check connection**. Approve the temporary VPN. If iOS needs Apple’s control files, Mobile Dive downloads 20.5 MB, sends Apple device details to approve them and installs them by itself. Setup tries again on its own when something is only briefly in the way. Use **Test one tap** before signing in.
-3. **Connect ChatGPT** using an account with Skydive access. This is an independent, experimental integration. The sign-in may appear as Codex. Only continue if you recognize and accept the request.
-4. Tap **Start Skydive**, enable the microphone, choose **Share Entire Screen** and dismiss the panel. At Home, say “Open Calculator and multiply 47 by 29.” Then try “Now add ten.” Look for 1,363 and then 1,373.
-5. Answer Skydive’s questions by voice, by replying to its notification or in Mobile Dive. Asking for something covers sending, posting or deleting what you named. It should still ask before paying, and only you can allow that.
-6. Stop with the sharing indicator or return to Mobile Dive and tap **Stop Skydive**. Opening Mobile Dive doesn’t end the call.
+> **Status (2026-12-24): voice screen control works on a real device** (iPhone 17 Pro, confirmed on iOS 27.3.1). Keyboard text and spoken Chinese commands both drive the phone. Dated verified / in-progress / not-done details live in [STATE.md](STATE.md); anything not recorded there is not claimed.
 
-To start with one press, choose **Mobile Dive → Start a Call** as the Shortcut in Settings → Action Button. Press it again to end the call.
+## Quick start
 
-**OpenAI receives the shared display, including notifications, and your voice.** Calls use your Skydive allowance. Stay present, supervise actions and stop before opening anything sensitive. [Privacy](https://mobile-dive.web.app/privacy) · [Security](SECURITY.md)
+You need: an iPhone on **iOS 27+** with Developer Mode available, a **free Apple ID**, [LocalDevVPN](https://apps.apple.com/app/localdevvpn/id6755608044) installed, and an API key for an OpenAI-compatible provider (DeepSeek works well).
 
-**Without a ChatGPT plan** (experimental), tap **Use OpenRouter instead** and pick your own models under Settings → Your AI. ElevenLabs then hears you, and the maker of your model sees the screen while it works. You pay OpenRouter for what you use.
+1. **Sideload the IPA.** Sign the unsigned IPA with your free Apple ID using your usual sideload tool. The signature lasts **7 days**, then re-sign. Sideloading replaces the TestFlight build (same Bundle ID), so you will pair again.
+2. **Trust the certificate.** Settings → General → VPN & Device Management → trust your developer certificate. Also approve SkyDive in Settings → Privacy & Security → **Developer Mode**; restart if prompted.
+3. **Connect LocalDevVPN.** Open LocalDevVPN and tap **Connect**. Keep it connected while you use SkyDive — it is the local channel the app uses to reach the phone's own developer services.
+4. **Pair and check.** Tap **Pair this iPhone**, allow Local Network, then **Check connection** and **Test one tap**. Fix anything red first; every failure shows a code (such as **MD-31**) with numbered steps, see the [troubleshooting guide](Docs/Troubleshooting.md).
+5. **Add your API profile.** In Settings, pick a preset (DeepSeek / OpenAI / OpenRouter) or Custom, fill in Base URL, API key and model name. You can save several profiles and switch. The key stays on the phone — never commit it, never paste it into an issue. (An old DeepSeek-only key migrates automatically.)
+6. **Start talking.** Allow the microphone and speech recognition, choose **Share Entire Screen**, then go Home and say:
 
-### When something goes wrong
+   > “打开计算器，算 47 乘 29”
+   >
+   > “Now add ten.” — mixed Chinese and English both work.
 
-Every problem shows a code such as **MD-31**, what happened and numbered steps to fix it. Tap **Details** to copy a private report. The [troubleshooting guide](Docs/Troubleshooting.md) has the same codes with more background, and explains how to [keep your own VPN connected](Docs/Troubleshooting.md#keep-your-own-vpn).
+   Stop from the sharing indicator, or return to SkyDive and tap **Stop**.
 
-### Answers and connection issues
+## Features
 
-Turn on **Speak replies** to hear answers. The voice downloads once (28 MB, from Hugging Face) and then runs on your iPhone. The microphone stays open while it talks. If Skydive reacts to its own voice, turn off **Listen while speaking** in Settings or use headphones.
+- **Legacy minimal UI** — clean home screen with a volume-reactive glass orb (Siri-style expansion while you speak), Form-style settings and onboarding, haptic feedback.
+- **Any OpenAI-compatible API** — presets plus custom Base URL / key / model, multiple profiles, switch anytime.
+- **MiniSkydive agent discipline** — slow-reflection verification, duplicate-action guard, Chinese instant and stop commands. See [Docs/MiniSkydive-stages.md](Docs/MiniSkydive-stages.md).
+- **Screenshot marks** — coordinate grid + red crosshair on the last tap, drawn only on the picture sent to the model (Settings → Assistant, on by default).
+- **Cross-session memory** — short task summaries (newest 20) stored on the phone and injected into the prompt; no screenshots, keys or codes stored. View/clear in Settings.
+- **Proactive watching** (off by default) — while idle, a big screen change triggers one model judgement on whether to speak up. Each check is a paid request, hence off by default.
+- **Record while sharing** (off by default) — record screen + voice during a session and save to Photos; also a record button on the home screen.
+- **Chinese typing** — Simplified Chinese (pinyin) keyboard support; `type_text` types pinyin and taps the candidate word.
 
-Allow optional notifications to see answers and problems while using another app. Check your iOS preview settings first. If control is lost, the app reconnects silently and pauses touch input only while it replaces the connection. Screen and voice sharing continue until you stop them or the session ends.
+## What's fixed
+
+Real bugs found on device and fixed on 2026-12-24 — the difference between “compiles” and “actually usable”:
+
+- **Speech recognition did nothing.** Forced on-device recognition failed silently, restarts raced, mic level too weak. Now: server fallback, generation guard, mic gain ×4, errors surfaced. (`0d90110`)
+- **The Fastest pace slider wouldn't move.** Paces mapped to different models and the UI snapped back. Pace is stored separately and really changes screenshot size: 768 / 1024 / 1280. (`1e1aaf0`)
+- **Chinese typing tapped the pre-input bar forever.** Now types pinyin, taps the candidate, never keeps tapping pre-input. (`1e1aaf0`)
+- **The orb didn't move while speaking.** dB-normalized mic level with slower decay. (`c9b1d79`)
+- **Check falsely reported “VPN off”.** Fixed in the merge and follow-up (`fbb2491`, `097057f`).
+- **No Simplified Chinese keyboard.** Pinyin keyboard added (`fbb2491`).
+- **Glass orb builds timed out in the Swift type checker** (builds 15/16). Expressions broken up and types annotated (`95f7586`, `5384e93`); latest build result is recorded in [STATE.md](STATE.md) when known.
 
 ## How it works
 
-ScreenCaptureKit captures the screen and microphone. WebRTC connects directly to OpenAI. A temporary local VPN lets the app reach the same phone’s paired developer services. Mobile Dive follows which app is in front while it works and drops actions meant for a previous one. It does not classify page content or filter actions by label. There’s no desktop relay or separate automation app.
+ScreenCaptureKit captures the screen. iOS speech recognition turns your voice into text on the phone. Screenshots and the transcript go **directly to the API endpoint you configured** with your key; the model replies with tool calls (tap, swipe, type, open app…), and the app executes them through the phone's paired developer services, reached over LocalDevVPN. No desktop relay, no middleman, no tunnel extension in the IPA.
 
-- **Setup** requires Developer Mode. If it’s missing, waiting to pair in Mobile Dive may make it appear, and pairing with Xcode once is the known way. Recovery worked on a previously prepared phone. First use on a never-paired phone is unverified.
-- **Cellular** needs Airplane Mode for a moment when a session starts, because iOS opens controls only on Wi-Fi or offline. The session keeps working after cellular returns.
-- **VPNs** run one at a time on iOS. Mobile Dive uses yours if it can return `10.7.0.1` to this iPhone. Otherwise the local VPN replaces it until the session ends.
-- **Controls** work in unlocked portrait mode. On iPhone Duo they’re meant to follow whichever screen is lit, open or closed. That is new and not yet confirmed on a real Duo. A call ends after 2 minutes without a request. Ambiguous names, iOS restrictions and Skydive refusals can prevent individual actions.
+**Privacy, plainly:** while a session runs, your screen — including notifications — and your spoken commands are sent to the model provider you chose. Stay present, supervise, and stop before opening anything sensitive. Your API key never leaves the phone except to authenticate to that provider.
 
-### Typing in other languages
+## Build it yourself
 
-Mobile Dive types on a US keyboard. If your iPhone uses another one, choose it in **Settings → Keyboard**. There are 115, checked against the layouts in iOS 27.2 but not yet on a real iPhone. For Chinese, Japanese, Korean or anything else, choose **On-screen keyboard**, which taps the keys it sees.
+No Mac needed. SkyDive builds an unsigned IPA on Codemagic's free tier (250 minutes/month at the time of writing, no card attached). GitHub Actions was tried first, but the `xcode-27` runner pool never allocated a machine and scheduled workflows don't fire — don't rely on it. WSL cannot build iOS apps; Xcode is macOS-only.
 
-[Architecture and device tests](Docs/Architecture.md) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE) · [Licenses and credits](NOTICE)
+Details: [Docs/Development.md](Docs/Development.md#free-sideload-build-path).
 
-Independent project by PallavAg. Unaffiliated with Apple or OpenAI.
+## Known limits
+
+- **7-day signature.** Free Apple ID sideloading expires weekly. Re-signing is routine maintenance, not a bug.
+- **iOS 27+ and Developer Mode required.** First use on a never-paired phone is unverified.
+- **Sideloading replaces TestFlight** (same Bundle ID) and forces re-pairing.
+- **One VPN at a time.** LocalDevVPN occupies the VPN slot while connected.
+- **Portrait, unlocked.** Controls work in unlocked portrait mode.
+- **No true Pause yet.** SenseVoice offline ASR and Gemini Live full-duplex are also not done — reasons and next steps in [Docs/MiniSkydive-stages.md](Docs/MiniSkydive-stages.md).
+- **Experimental.** A personal project, learning in public. [STATE.md](STATE.md) records what is actually verified.
+
+## Credits and license
+
+SkyDive is maintained by Mas and builds on [PallavAg/mobile-dive](https://github.com/PallavAg/mobile-dive), [JuanQuenga/skydive-ios](https://github.com/JuanQuenga/skydive-ios) and [MiG-NJU/MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) — full attribution in [CREDITS.md](CREDITS.md). Independent and unaffiliated with Apple, OpenAI, DeepSeek, or the authors above.
+
+[Apache 2.0](LICENSE) · [Licenses and credits](NOTICE) · [Architecture and device tests](Docs/Architecture.md) · [Contributing](CONTRIBUTING.md)

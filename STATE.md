@@ -1,0 +1,47 @@
+# Project state / 项目状态
+
+Last updated: 2026-12-24 (Asia/Shanghai)
+
+Read this file before changing build, signing, pairing, or agent behavior. It records what has actually been verified, what is in progress, and what is not done. Anything not recorded here is not claimed.
+
+修改构建、签名、配对或 agent 行为之前先读本文件。它记录实际已验证的内容、进行中的事项和未做的事项。没记录在这里的，一律不宣称。
+
+## Repository / 仓库
+
+- Repository: `MasLCH957/SkyDive-iOS`, single `main` branch. App name: **SkyDive**, maintained by Mas (About page credits Mas).
+- Merged 2026-12-24 (`fbb2491`): free-sideload + MiniSkydive brain + legacy UI into one `main`. The old fork repository was renamed `skydive-ios-legacy`; its `free-sideload` / `miniskydive` branch status is historical and does not describe `main`.
+- Built on PallavAg/mobile-dive, JuanQuenga/skydive-ios and MiG-NJU/MiniSkydive — see [CREDITS.md](CREDITS.md). Upstream ChatGPT / OpenRouter / TestFlight instructions describe upstream, not SkyDive.
+
+## Verified 已验证
+
+- **Voice screen control works on a real device** (iPhone 17 Pro; confirmed usable on iOS 27.3.1, 2026-12-24): keyboard text and spoken Chinese commands both drive the phone.
+- Legacy UI stages implemented: minimal home layout keeping the volume-reactive orb, Form-style settings/onboarding, haptics (`100eb0f`, assets `e4af3f4`/`afde809`); sponsor/follow links removed (`c6437d1`).
+- Any OpenAI-compatible API provider (`49cf451`): DeepSeek / OpenAI / OpenRouter presets + custom Base URL / key / model, multiple profiles, old DeepSeek key auto-migrates; invalid Base URL now errors instead of silently failing (`ba1429a`, `25cca3e`).
+- Record while sharing toggle, default off (`a3552f7`), plus home-screen record button, screenshot marks, cross-session memory and proactive watching (`6628389`; details in [Docs/MiniSkydive-stages.md](Docs/MiniSkydive-stages.md)).
+- Glass orb with Siri-style volume expansion (`0a784e6`). Builds 15/16 failed on Swift type-checker timeouts; fixed by breaking up expressions and annotating types (`95f7586`, `5384e93`). **Latest build result after `5384e93` not yet recorded here.**
+- Fixes from the pre-merge free-sideload line, included in `main`: speech-recognition server fallback + generation guard + mic gain ×4 + surfaced errors (`0d90110`); pace slider stored separately, screenshot sizes 768/1024/1280, Chinese pinyin typing (`1e1aaf0`); orb dB-normalized level (`c9b1d79`); VPN-off false report (`fbb2491`, `097057f`); Simplified Chinese pinyin keyboard (`fbb2491`).
+- Pre-merge verified IPA record (historical, free-sideload build 5): `mobile-dive-unsigned.ipa`, 13,495,918 bytes, SHA256 `04c7ad7e3524fab4a9bd55c25d42576a96582061e3487c5e824dbef4ee2a0ff7`, Bundle ID `io.github.pallavag.skydive.live`, version 1.0 (27), MinimumOSVersion 27.0, no PlugIns / tunnel extension. This does **not** verify any later `main` build.
+- WSL cannot compile this iOS project; Xcode requires macOS.
+
+## In progress 进行中
+
+- Recording the latest `main` build result (after the orb type-checker fixes) and its on-device test here.
+- True Pause is not implemented yet.
+
+## Not done 未做
+
+- **SenseVoice offline ASR** and **Gemini Live full-duplex**: reasons and next steps in [Docs/MiniSkydive-stages.md](Docs/MiniSkydive-stages.md). Current speech recognition is iOS `SFSpeechRecognizer` (zh-CN, on-device first).
+
+## Build attempts and constraints 构建约束
+
+- Codemagic free tier (250 minutes/month at the time of writing, no card) is the working build path for unsigned IPAs; see [Docs/Development.md](Docs/Development.md#free-sideload-build-path).
+- GitHub Actions `xcode-27` never allocated a runner in the recorded attempts, and scheduled workflows do not fire. Do not claim a GitHub Actions build path works until a successful run is recorded here.
+- Free Apple ID sideload signing lasts 7 days. Re-signing is expected maintenance, not a regression. Sideloading replaces the TestFlight build with the same Bundle ID and requires pairing again.
+- LocalDevVPN is the local control channel; the IPA contains no tunnel extension.
+- Never commit an API key or paste it into issues, logs, or documentation.
+
+## Next steps 下一步
+
+1. Record the latest `main` build number/result and on-device test (install method, pairing, LocalDevVPN, Pair / Check, permissions, exact Chinese voice tasks tested, including failures).
+2. Implement true Pause, then record its device test here.
+3. Update README status only when the verified / in-progress boundary changes. Do not generalize one build's test to later builds.
