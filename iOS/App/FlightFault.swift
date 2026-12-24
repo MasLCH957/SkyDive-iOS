@@ -31,224 +31,224 @@ extension FlightFault: LocalizedError { var errorDescription: String? { message 
 
 extension FlightFault {
     // MARK: 10–19 Pairing
-    static let localNetwork = Self(code: 10, title: "Allow Local Network",
-        message: "iOS blocked SkyDive from finding this iPhone.",
-        steps: ["Tap Open Settings and turn on Local Network.",
-                "If it’s missing, open Settings → Privacy & Security → Local Network and turn on SkyDive.",
-                "Come back and try again."], fix: .appSettings)
-    static let pairWiFi = Self(code: 11, title: "Join Wi-Fi to pair",
-        message: "iOS only pairs over Wi-Fi. The network doesn’t need internet access.",
-        steps: ["Turn off Airplane Mode and join a Wi-Fi network you trust.",
-                "If you’re away from Wi-Fi, another phone’s hotspot works.",
-                "Tap Pair again."], fix: .pair)
-    static let pairTimeout = Self(code: 12, title: "Pairing timed out",
-        message: "iOS didn’t get a confirmation before SkyDive had to stop waiting.",
-        steps: ["Tap Pair again, then go straight to Settings → Privacy & Security → Developer Mode.",
-                "If Developer Mode isn’t listed, wait 10 seconds, close Settings from the app switcher and open it again. It can appear while SkyDive is waiting to pair.",
-                "Turn on Developer Mode if it’s off. After the restart, unlock, confirm and pair again.",
-                "Choose SkyDive and approve."], fix: .pair)
-    static let pairDeclined = Self(code: 13, title: "Pairing didn’t finish",
-        message: "iOS opened the connection but didn’t confirm the pairing.",
-        steps: ["Tap Pair again and choose SkyDive in Developer Mode.",
-                "If it fails twice, restart your iPhone."], fix: .pair)
-    static let pairLocked = Self(code: 14, title: "Keep your iPhone unlocked",
-        message: "The phone locked before pairing finished.",
-        steps: ["Unlock your iPhone and tap Pair again."], fix: .pair)
-    static let pairSaved = Self(code: 15, title: "Pair this iPhone again",
-        message: "SkyDive couldn’t read its saved pairing.",
-        steps: ["Unlock your iPhone and tap Pair again."], fix: .pair)
-    static let pairSetup = Self(code: 16, title: "Couldn’t start pairing",
-        message: "SkyDive couldn’t open its pairing service.",
-        steps: ["Close SkyDive from the app switcher and open it again.",
-                "Tap Pair again. If it still fails, restart your iPhone."], fix: .pair)
+    static var localNetwork: Self { Self(code: 10, title: L.t("Allow Local Network", "允许本地网络"),
+        message: L.t("iOS blocked SkyDive from finding this iPhone.", "iOS 阻止了 SkyDive 查找这台 iPhone。"),
+        steps: [L.t("Tap Open Settings and turn on Local Network.", "点按打开设置，开启本地网络。"),
+                L.t("If it’s missing, open Settings → Privacy & Security → Local Network and turn on SkyDive.", "如果没有这一项，打开设置 → 隐私与安全性 → 本地网络，开启 SkyDive。"),
+                L.t("Come back and try again.", "回到这里重试。")], fix: .appSettings) }
+    static var pairWiFi: Self { Self(code: 11, title: L.t("Join Wi-Fi to pair", "连接 Wi-Fi 进行配对"),
+        message: L.t("iOS only pairs over Wi-Fi. The network doesn’t need internet access.", "iOS 只通过 Wi-Fi 配对，该网络不需要能访问互联网。"),
+        steps: [L.t("Turn off Airplane Mode and join a Wi-Fi network you trust.", "关闭飞行模式，加入你信任的 Wi-Fi 网络。"),
+                L.t("If you’re away from Wi-Fi, another phone’s hotspot works.", "如果附近没有 Wi-Fi，可以用另一台手机的热点。"),
+                L.t("Tap Pair again.", "点按重新配对。")], fix: .pair) }
+    static var pairTimeout: Self { Self(code: 12, title: L.t("Pairing timed out", "配对超时"),
+        message: L.t("iOS didn’t get a confirmation before SkyDive had to stop waiting.", "SkyDive 等待结束前，iOS 没有收到确认。"),
+        steps: [L.t("Tap Pair again, then go straight to Settings → Privacy & Security → Developer Mode.", "点按重新配对，然后直接前往设置 → 隐私与安全性 → 开发者模式。"),
+                L.t("If Developer Mode isn’t listed, wait 10 seconds, close Settings from the app switcher and open it again. It can appear while SkyDive is waiting to pair.", "如果没有开发者模式这一项，等 10 秒，在应用切换器中关闭设置再重新打开。它可能在 SkyDive 等待配对时出现。"),
+                L.t("Turn on Developer Mode if it’s off. After the restart, unlock, confirm and pair again.", "如果开发者模式未开启，请开启它。重启后解锁确认，再重新配对。"),
+                L.t("Choose SkyDive and approve.", "选择 SkyDive 并批准。")], fix: .pair) }
+    static var pairDeclined: Self { Self(code: 13, title: L.t("Pairing didn’t finish", "配对未完成"),
+        message: L.t("iOS opened the connection but didn’t confirm the pairing.", "iOS 打开了连接，但没有确认配对。"),
+        steps: [L.t("Tap Pair again and choose SkyDive in Developer Mode.", "点按重新配对，并在开发者模式中选择 SkyDive。"),
+                L.t("If it fails twice, restart your iPhone.", "如果失败两次，请重启 iPhone。")], fix: .pair) }
+    static var pairLocked: Self { Self(code: 14, title: L.t("Keep your iPhone unlocked", "保持 iPhone 解锁"),
+        message: L.t("The phone locked before pairing finished.", "配对完成前手机锁定了。"),
+        steps: [L.t("Unlock your iPhone and tap Pair again.", "解锁 iPhone，点按重新配对。")], fix: .pair) }
+    static var pairSaved: Self { Self(code: 15, title: L.t("Pair this iPhone again", "重新配对这台 iPhone"),
+        message: L.t("SkyDive couldn’t read its saved pairing.", "SkyDive 无法读取已保存的配对。"),
+        steps: [L.t("Unlock your iPhone and tap Pair again.", "解锁 iPhone，点按重新配对。")], fix: .pair) }
+    static var pairSetup: Self { Self(code: 16, title: L.t("Couldn’t start pairing", "无法开始配对"),
+        message: L.t("SkyDive couldn’t open its pairing service.", "SkyDive 无法打开配对服务。"),
+        steps: [L.t("Close SkyDive from the app switcher and open it again.", "在应用切换器中关闭 SkyDive，再重新打开。"),
+                L.t("Tap Pair again. If it still fails, restart your iPhone.", "点按重新配对。如果仍失败，请重启 iPhone。")], fix: .pair) }
 
     // MARK: 20–29 Local VPN
-    static let vpnPermission = Self(code: 20, title: "Allow the local VPN",
-        message: "iOS needs your approval to add SkyDive Local. It only connects this iPhone to itself.",
-        steps: ["Tap Try again, then Allow, and enter your passcode.",
-                "On a work or school iPhone, an administrator may block VPNs."])
-    static let vpnStart = Self(code: 21, title: "Open LocalDevVPN first",
-        message: "This build has no built-in tunnel. It needs an external local VPN returning 10.7.0.1 to this iPhone.",
-        steps: ["Open LocalDevVPN and tap Connect (Device IP 10.7.0.1).",
-                "Come back to SkyDive and tap Try again.",
-                "If another VPN is connected instead, disconnect it first."])
-    static let vpnLost = Self(code: 22, title: "The local VPN stopped",
-        message: "Something turned off SkyDive Local while it was in use. That’s usually another VPN reconnecting.",
-        steps: ["Turn off Connect On Demand for your other VPN, or disconnect it for now.",
-                "Tap Try again."])
-    static let vpnStop = Self(code: 23, title: "Turn off the local VPN",
-        message: "SkyDive couldn’t confirm that SkyDive Local is off.",
-        steps: ["In Settings → General → VPN & Device Management → VPN, turn off SkyDive Local.",
-                "Come back and try again."])
+    static var vpnPermission: Self { Self(code: 20, title: L.t("Allow the local VPN", "允许本地 VPN"),
+        message: L.t("iOS needs your approval to add SkyDive Local. It only connects this iPhone to itself.", "iOS 需要你批准添加 SkyDive Local。它只把这台 iPhone 连接到自身。"),
+        steps: [L.t("Tap Try again, then Allow, and enter your passcode.", "点按重试，再点按允许，并输入锁屏密码。"),
+                L.t("On a work or school iPhone, an administrator may block VPNs.", "在工作或学校配发的 iPhone 上，管理员可能禁用了 VPN。")]) }
+    static var vpnStart: Self { Self(code: 21, title: L.t("Open LocalDevVPN first", "先打开 LocalDevVPN"),
+        message: L.t("This build has no built-in tunnel. It needs an external local VPN returning 10.7.0.1 to this iPhone.", "此版本没有内置隧道，需要一个把 10.7.0.1 回送到这台 iPhone 的外部本地 VPN。"),
+        steps: [L.t("Open LocalDevVPN and tap Connect (Device IP 10.7.0.1).", "打开 LocalDevVPN，点按连接（设备 IP 10.7.0.1）。"),
+                L.t("Come back to SkyDive and tap Try again.", "回到 SkyDive，点按重试。"),
+                L.t("If another VPN is connected instead, disconnect it first.", "如果连接的是其他 VPN，请先断开它。")]) }
+    static var vpnLost: Self { Self(code: 22, title: L.t("The local VPN stopped", "本地 VPN 已停止"),
+        message: L.t("Something turned off SkyDive Local while it was in use. That’s usually another VPN reconnecting.", "使用期间有东西关闭了 SkyDive Local，通常是另一个 VPN 重新连接造成的。"),
+        steps: [L.t("Turn off Connect On Demand for your other VPN, or disconnect it for now.", "关闭其他 VPN 的按需连接，或暂时断开它。"),
+                L.t("Tap Try again.", "点按重试。")]) }
+    static var vpnStop: Self { Self(code: 23, title: L.t("Turn off the local VPN", "关闭本地 VPN"),
+        message: L.t("SkyDive couldn’t confirm that SkyDive Local is off.", "SkyDive 无法确认 SkyDive Local 已关闭。"),
+        steps: [L.t("In Settings → General → VPN & Device Management → VPN, turn off SkyDive Local.", "在设置 → 通用 → VPN 与设备管理 → VPN 中关闭 SkyDive Local。"),
+                L.t("Come back and try again.", "回到这里重试。")]) }
 
     // MARK: 30–39 Opening controls
-    static let cellular = Self(code: 30, title: "Start once without cellular",
-        message: "iOS refuses new control connections while cellular is the only network.",
-        steps: ["Join Wi-Fi, or turn on Airplane Mode in Control Center.",
-                "Tap Try again and wait for SkyDive to connect.",
-                "Turn cellular back on when asked. The session keeps working."])
-    static let notFound = Self(code: 31, title: "Controls aren’t running",
-        message: "iOS isn’t offering its control service on this iPhone right now.",
-        steps: ["Check that Developer Mode is on in Settings → Privacy & Security.",
-                "Join Wi-Fi.",
-                "Restart your iPhone, unlock it and try again. A restart starts the service again."])
-    static let occupied = Self(code: 32, title: "Another VPN is answering",
-        message: "Something else replied at the address SkyDive uses to reach this iPhone.",
-        steps: ["Disconnect other VPN, proxy and ad-blocking apps.",
-                "Tap Try again. If it still happens, restart your iPhone."])
-    static let pairingRejected = Self(code: 33, title: "Pair this iPhone again",
-        message: "iOS no longer recognizes this pairing. That happens after a passcode change, a reset or removing SkyDive in Developer Mode.",
-        steps: ["Join Wi-Fi and tap Pair again.",
-                "Choose SkyDive in Settings → Privacy & Security → Developer Mode."], fix: .pair)
-    static let identity = Self(code: 34, title: "That wasn’t this iPhone",
-        message: "The device that answered couldn’t prove it’s the iPhone you paired. SkyDive stopped before sending anything.",
-        steps: ["Disconnect other VPNs and try again.",
-                "If you restored or replaced this iPhone, pair it again."], fix: .pair)
-    static let verification = Self(code: 35, title: "The pairing check stalled",
-        message: "iOS answered, then stopped before confirming the pairing.",
-        steps: ["Keep the phone unlocked and tap Try again.",
-                "If it fails twice, restart your iPhone.",
-                "Still stuck? Open Settings here and choose Pair again."])
-    static let tunnel = Self(code: 36, title: "The control connection stalled",
-        message: "iOS recognized this iPhone but didn’t finish opening its secure control connection. SkyDive already tried again.",
-        steps: ["Restart your iPhone, unlock it and try again.",
-                "Disconnect other VPNs.",
-                "If it continues, choose Pair again in Settings here."])
-    static let services = Self(code: 37, title: "iOS controls didn’t respond",
-        message: "The secure connection opened, but iOS didn’t list its control services.",
-        steps: ["Wait a few seconds and tap Try again.", "If it fails twice, restart your iPhone."])
-    static let locked = Self(code: 38, title: "Unlock your iPhone",
-        message: "iOS only opens controls while the phone is unlocked.",
-        steps: ["Unlock your iPhone and tap Try again."])
-    static let internalProblem = Self(code: 39, title: "Something went wrong in SkyDive",
-        message: "The connection couldn’t start inside the app.",
-        steps: ["Close SkyDive from the app switcher and open it again.",
-                "If it keeps happening, tap Details and send the report."])
+    static var cellular: Self { Self(code: 30, title: L.t("Start once without cellular", "先在无蜂窝网络时启动一次"),
+        message: L.t("iOS refuses new control connections while cellular is the only network.", "只有蜂窝网络时，iOS 会拒绝新的控制连接。"),
+        steps: [L.t("Join Wi-Fi, or turn on Airplane Mode in Control Center.", "加入 Wi-Fi，或在控制中心打开飞行模式。"),
+                L.t("Tap Try again and wait for SkyDive to connect.", "点按重试，等待 SkyDive 连接。"),
+                L.t("Turn cellular back on when asked. The session keeps working.", "按提示重新打开蜂窝网络，会话会继续工作。")]) }
+    static var notFound: Self { Self(code: 31, title: L.t("Controls aren’t running", "控制服务未运行"),
+        message: L.t("iOS isn’t offering its control service on this iPhone right now.", "iOS 目前没有在这台 iPhone 上提供控制服务。"),
+        steps: [L.t("Check that Developer Mode is on in Settings → Privacy & Security.", "检查设置 → 隐私与安全性中开发者模式是否已开启。"),
+                L.t("Join Wi-Fi.", "加入 Wi-Fi。"),
+                L.t("Restart your iPhone, unlock it and try again. A restart starts the service again.", "重启 iPhone，解锁后重试。重启会重新启动该服务。")]) }
+    static var occupied: Self { Self(code: 32, title: L.t("Another VPN is answering", "另一个 VPN 在响应"),
+        message: L.t("Something else replied at the address SkyDive uses to reach this iPhone.", "SkyDive 连接这台 iPhone 的地址上，有其他东西在响应。"),
+        steps: [L.t("Disconnect other VPN, proxy and ad-blocking apps.", "断开其他 VPN、代理和广告拦截应用。"),
+                L.t("Tap Try again. If it still happens, restart your iPhone.", "点按重试。如果仍如此，请重启 iPhone。")]) }
+    static var pairingRejected: Self { Self(code: 33, title: L.t("Pair this iPhone again", "重新配对这台 iPhone"),
+        message: L.t("iOS no longer recognizes this pairing. That happens after a passcode change, a reset or removing SkyDive in Developer Mode.", "iOS 不再认这个配对。更改锁屏密码、重置或在开发者模式中移除 SkyDive 后会这样。"),
+        steps: [L.t("Join Wi-Fi and tap Pair again.", "加入 Wi-Fi，点按重新配对。"),
+                L.t("Choose SkyDive in Settings → Privacy & Security → Developer Mode.", "在设置 → 隐私与安全性 → 开发者模式中选择 SkyDive。")], fix: .pair) }
+    static var identity: Self { Self(code: 34, title: L.t("That wasn’t this iPhone", "响应的不是这台 iPhone"),
+        message: L.t("The device that answered couldn’t prove it’s the iPhone you paired. SkyDive stopped before sending anything.", "响应的设备无法证明它就是你配对的 iPhone。SkyDive 在发送任何内容前已停止。"),
+        steps: [L.t("Disconnect other VPNs and try again.", "断开其他 VPN 后重试。"),
+                L.t("If you restored or replaced this iPhone, pair it again.", "如果你恢复或更换了这台 iPhone，请重新配对。")], fix: .pair) }
+    static var verification: Self { Self(code: 35, title: L.t("The pairing check stalled", "配对检查卡住了"),
+        message: L.t("iOS answered, then stopped before confirming the pairing.", "iOS 响应后，在确认配对前停住了。"),
+        steps: [L.t("Keep the phone unlocked and tap Try again.", "保持手机解锁，点按重试。"),
+                L.t("If it fails twice, restart your iPhone.", "如果失败两次，请重启 iPhone。"),
+                L.t("Still stuck? Open Settings here and choose Pair again.", "还是卡住？在这里打开设置，选择重新配对。")]) }
+    static var tunnel: Self { Self(code: 36, title: L.t("The control connection stalled", "控制连接卡住了"),
+        message: L.t("iOS recognized this iPhone but didn’t finish opening its secure control connection. SkyDive already tried again.", "iOS 认出了这台 iPhone，但没有完成安全控制连接。SkyDive 已经重试过。"),
+        steps: [L.t("Restart your iPhone, unlock it and try again.", "重启 iPhone，解锁后重试。"),
+                L.t("Disconnect other VPNs.", "断开其他 VPN。"),
+                L.t("If it continues, choose Pair again in Settings here.", "如果持续如此，在这里的设置中选择重新配对。")]) }
+    static var services: Self { Self(code: 37, title: L.t("iOS controls didn’t respond", "iOS 控制服务无响应"),
+        message: L.t("The secure connection opened, but iOS didn’t list its control services.", "安全连接已打开，但 iOS 没有列出控制服务。"),
+        steps: [L.t("Wait a few seconds and tap Try again.", "等几秒，点按重试。"), L.t("If it fails twice, restart your iPhone.", "如果失败两次，请重启 iPhone。")]) }
+    static var locked: Self { Self(code: 38, title: L.t("Unlock your iPhone", "解锁你的 iPhone"),
+        message: L.t("iOS only opens controls while the phone is unlocked.", "iOS 只在手机解锁时开启控制。"),
+        steps: [L.t("Unlock your iPhone and tap Try again.", "解锁 iPhone，点按重试。")]) }
+    static var internalProblem: Self { Self(code: 39, title: L.t("Something went wrong in SkyDive", "SkyDive 内部出错"),
+        message: L.t("The connection couldn’t start inside the app.", "连接无法在应用内启动。"),
+        steps: [L.t("Close SkyDive from the app switcher and open it again.", "在应用切换器中关闭 SkyDive，再重新打开。"),
+                L.t("If it keeps happening, tap Details and send the report.", "如果反复出现，点按详情并发送报告。")]) }
 
     // MARK: 40–59 Developer support
-    static let developerMode = Self(code: 40, title: "Turn on Developer Mode",
-        message: "iOS only offers these controls while Developer Mode is on.",
-        steps: ["Open Settings → Privacy & Security → Developer Mode and turn it on.",
-                "Restart, unlock, tap Turn On and enter your passcode.",
-                "Come back and tap Try again."])
-    static let supportWiFi = Self(code: 41, title: "Join Wi-Fi",
-        message: "Setup downloads 20.5 MB and needs Wi-Fi once. You can use cellular afterward.",
-        steps: ["Join a Wi-Fi network with internet access.", "Tap Try again."], fix: .prepare)
-    static let download = Self(code: 42, title: "The download didn’t finish",
-        message: "SkyDive couldn’t get Apple’s control files from GitHub or its backup, jsDelivr. Finished files are kept.",
-        steps: ["Check that this Wi-Fi has internet access.",
-                "If your network blocks both sites, connect your usual VPN and tap Try again. The download runs before the local VPN starts."],
-        fix: .prepare)
-    static let storage = Self(code: 43, title: "Free up some space",
-        message: "SkyDive couldn’t save the control files. Setup needs about 60 MB.",
-        steps: ["Check Settings → General → iPhone Storage.", "Tap Try again."], fix: .prepare)
-    static let integrity = Self(code: 44, title: "The files didn’t match",
-        message: "A downloaded file wasn’t the one SkyDive expects, so nothing was installed.",
-        steps: ["Tap Try again to download a fresh copy.",
-                "If it repeats, try another network. Some networks replace downloads."], fix: .prepare)
-    static let request = Self(code: 45, title: "iOS didn’t give a signing request",
-        message: "The phone stopped before SkyDive could ask Apple to approve the control files.",
-        steps: ["Keep the phone unlocked and tap Try again.", "If it fails twice, restart your iPhone."], fix: .prepare)
-    static let apple = Self(code: 46, title: "Couldn’t reach Apple",
-        message: "Apple has to approve the control files for this iPhone, and its signing server didn’t answer.",
-        steps: ["Check that this Wi-Fi has internet access.",
-                "Turn off content filters or DNS blockers. They often block gs.apple.com.",
-                "Tap Try again."], fix: .prepare)
-    static let denied = Self(code: 47, title: "Apple didn’t approve this version",
-        message: "Apple’s signing server declined these control files for this iPhone.",
-        steps: ["Check TestFlight for a newer SkyDive.",
-                "If you’re on an iOS beta, support may arrive after Apple’s next release."], fix: .prepare)
-    static let install = Self(code: 48, title: "iOS didn’t install the controls",
-        message: "Apple approved the files, but iOS didn’t confirm the installation. SkyDive won’t repeat it without checking first.",
-        steps: ["Tap Try again to check what’s installed.", "If it still isn’t ready, restart your iPhone and check once more."])
-    static let settling = Self(code: 49, title: "iOS is still getting ready",
-        message: "The controls are installed, and iOS hasn’t started them yet.",
-        steps: ["Wait 30 seconds, then tap Try again.", "If it takes longer, restart your iPhone."])
-    static let existing = Self(code: 50, title: "Restart your iPhone",
-        message: "Apple’s control files are installed, but the controls aren’t running.",
-        steps: ["Restart your iPhone and unlock it.", "Tap Try again.",
-                "If you use Xcode with this iPhone, connecting it once also updates the files."])
-    static let inventory = Self(code: 51, title: "Couldn’t check what’s installed",
-        message: "iOS didn’t say whether the control files are already there, so SkyDive left everything alone.",
-        steps: ["Keep the phone unlocked, stay on Wi-Fi and tap Try again.", "If it fails twice, restart your iPhone."])
-    static let paused = Self(code: 52, title: "Setup paused",
-        message: "SkyDive left the screen before setup finished.",
-        steps: ["Keep SkyDive open and tap Try again. Finished downloads are kept."], fix: .prepare)
+    static var developerMode: Self { Self(code: 40, title: L.t("Turn on Developer Mode", "开启开发者模式"),
+        message: L.t("iOS only offers these controls while Developer Mode is on.", "iOS 只在开发者模式开启时提供这些控制。"),
+        steps: [L.t("Open Settings → Privacy & Security → Developer Mode and turn it on.", "打开设置 → 隐私与安全性 → 开发者模式并开启它。"),
+                L.t("Restart, unlock, tap Turn On and enter your passcode.", "重启、解锁，点按打开并输入锁屏密码。"),
+                L.t("Come back and tap Try again.", "回到这里，点按重试。")]) }
+    static var supportWiFi: Self { Self(code: 41, title: L.t("Join Wi-Fi", "加入 Wi-Fi"),
+        message: L.t("Setup downloads 20.5 MB and needs Wi-Fi once. You can use cellular afterward.", "设置需要下载 20.5 MB，只需一次 Wi-Fi。之后可以用蜂窝网络。"),
+        steps: [L.t("Join a Wi-Fi network with internet access.", "加入一个能访问互联网的 Wi-Fi 网络。"), L.t("Tap Try again.", "点按重试。")], fix: .prepare) }
+    static var download: Self { Self(code: 42, title: L.t("The download didn’t finish", "下载未完成"),
+        message: L.t("SkyDive couldn’t get Apple’s control files from GitHub or its backup, jsDelivr. Finished files are kept.", "SkyDive 无法从 GitHub 或其备用源 jsDelivr 获取 Apple 的控制文件。已下载的文件会保留。"),
+        steps: [L.t("Check that this Wi-Fi has internet access.", "检查这个 Wi-Fi 能否访问互联网。"),
+                L.t("If your network blocks both sites, connect your usual VPN and tap Try again. The download runs before the local VPN starts.", "如果你的网络屏蔽了这两个站点，连接你常用的 VPN 后点按重试。下载在本地 VPN 启动前进行。")],
+        fix: .prepare) }
+    static var storage: Self { Self(code: 43, title: L.t("Free up some space", "腾出一些空间"),
+        message: L.t("SkyDive couldn’t save the control files. Setup needs about 60 MB.", "SkyDive 无法保存控制文件。设置需要约 60 MB。"),
+        steps: [L.t("Check Settings → General → iPhone Storage.", "检查设置 → 通用 → iPhone 存储空间。"), L.t("Tap Try again.", "点按重试。")], fix: .prepare) }
+    static var integrity: Self { Self(code: 44, title: L.t("The files didn’t match", "文件不匹配"),
+        message: L.t("A downloaded file wasn’t the one SkyDive expects, so nothing was installed.", "下载的文件不是 SkyDive 预期的文件，因此没有安装任何内容。"),
+        steps: [L.t("Tap Try again to download a fresh copy.", "点按重试，重新下载一份。"),
+                L.t("If it repeats, try another network. Some networks replace downloads.", "如果反复出现，换一个网络。有些网络会替换下载内容。")], fix: .prepare) }
+    static var request: Self { Self(code: 45, title: L.t("iOS didn’t give a signing request", "iOS 没有给出签名请求"),
+        message: L.t("The phone stopped before SkyDive could ask Apple to approve the control files.", "在 SkyDive 请求 Apple 批准控制文件之前，手机停住了。"),
+        steps: [L.t("Keep the phone unlocked and tap Try again.", "保持手机解锁，点按重试。"), L.t("If it fails twice, restart your iPhone.", "如果失败两次，请重启 iPhone。")], fix: .prepare) }
+    static var apple: Self { Self(code: 46, title: L.t("Couldn’t reach Apple", "无法连接 Apple"),
+        message: L.t("Apple has to approve the control files for this iPhone, and its signing server didn’t answer.", "Apple 需要批准这台 iPhone 的控制文件，但其签名服务器没有响应。"),
+        steps: [L.t("Check that this Wi-Fi has internet access.", "检查这个 Wi-Fi 能否访问互联网。"),
+                L.t("Turn off content filters or DNS blockers. They often block gs.apple.com.", "关闭内容过滤或 DNS 拦截，它们常会屏蔽 gs.apple.com。"),
+                L.t("Tap Try again.", "点按重试。")], fix: .prepare) }
+    static var denied: Self { Self(code: 47, title: L.t("Apple didn’t approve this version", "Apple 未批准此版本"),
+        message: L.t("Apple’s signing server declined these control files for this iPhone.", "Apple 的签名服务器拒绝了这台 iPhone 的这些控制文件。"),
+        steps: [L.t("Check TestFlight for a newer SkyDive.", "在 TestFlight 中查看是否有新版 SkyDive。"),
+                L.t("If you’re on an iOS beta, support may arrive after Apple’s next release.", "如果你在用 iOS 测试版，支持可能要等 Apple 下次发布后才有。")], fix: .prepare) }
+    static var install: Self { Self(code: 48, title: L.t("iOS didn’t install the controls", "iOS 没有安装控制文件"),
+        message: L.t("Apple approved the files, but iOS didn’t confirm the installation. SkyDive won’t repeat it without checking first.", "Apple 已批准文件，但 iOS 没有确认安装。SkyDive 不会未经检查就重复安装。"),
+        steps: [L.t("Tap Try again to check what’s installed.", "点按重试，检查已安装的内容。"), L.t("If it still isn’t ready, restart your iPhone and check once more.", "如果仍未就绪，重启 iPhone 再检查一次。")]) }
+    static var settling: Self { Self(code: 49, title: L.t("iOS is still getting ready", "iOS 还在准备"),
+        message: L.t("The controls are installed, and iOS hasn’t started them yet.", "控制文件已安装，iOS 还没有启动它们。"),
+        steps: [L.t("Wait 30 seconds, then tap Try again.", "等 30 秒，再点按重试。"), L.t("If it takes longer, restart your iPhone.", "如果更久还没好，请重启 iPhone。")]) }
+    static var existing: Self { Self(code: 50, title: L.t("Restart your iPhone", "重启你的 iPhone"),
+        message: L.t("Apple’s control files are installed, but the controls aren’t running.", "Apple 的控制文件已安装，但控制服务没有运行。"),
+        steps: [L.t("Restart your iPhone and unlock it.", "重启 iPhone 并解锁。"), L.t("Tap Try again.", "点按重试。"),
+                L.t("If you use Xcode with this iPhone, connecting it once also updates the files.", "如果你用 Xcode 连接这台 iPhone，连接一次也会更新这些文件。")]) }
+    static var inventory: Self { Self(code: 51, title: L.t("Couldn’t check what’s installed", "无法检查已安装内容"),
+        message: L.t("iOS didn’t say whether the control files are already there, so SkyDive left everything alone.", "iOS 没有说明控制文件是否已在，因此 SkyDive 没有做任何改动。"),
+        steps: [L.t("Keep the phone unlocked, stay on Wi-Fi and tap Try again.", "保持手机解锁和 Wi-Fi 连接，点按重试。"), L.t("If it fails twice, restart your iPhone.", "如果失败两次，请重启 iPhone。")]) }
+    static var paused: Self { Self(code: 52, title: L.t("Setup paused", "设置已暂停"),
+        message: L.t("SkyDive left the screen before setup finished.", "设置完成前 SkyDive 离开了屏幕。"),
+        steps: [L.t("Keep SkyDive open and tap Try again. Finished downloads are kept.", "保持 SkyDive 打开，点按重试。已完成的下载会保留。")], fix: .prepare) }
 
     // MARK: 60–69 Screen and input
-    static let foreground = Self(code: 60, title: "iOS isn’t sharing screen state",
-        message: "Controls opened, but iOS didn’t say which app is in front. Only one device can ask at a time.",
-        steps: ["Unplug this iPhone from your Mac, or close Xcode, Device Hub and Accessibility Inspector.",
-                "Close other apps that control this iPhone.",
-                "Restart your iPhone if it still happens."])
-    static let panelOpen = Self(code: 61, title: "Come back to SkyDive",
-        message: "A system panel stayed open, so setup stopped.",
-        steps: ["Close the panel, keep SkyDive on screen and tap Try again."])
-    static let networkChange = Self(code: 62, title: "The network didn’t change in time",
-        message: "SkyDive was waiting for you to change Airplane Mode or Cellular Data.",
-        steps: ["Turn cellular back on if you still need it.", "Tap Try again when you’re ready."])
-    static let home = Self(code: 63, title: "The Home Screen didn’t open",
-        message: "SkyDive couldn’t confirm a safe place to start.",
-        steps: ["Keep the phone unlocked and upright, then start again."])
-    static let setupTimeout = Self(code: 64, title: "Setup took too long",
-        message: "SkyDive stopped so the local VPN wouldn’t stay on.",
-        steps: ["Tap Try again.", "If it repeats, restart your iPhone."])
+    static var foreground: Self { Self(code: 60, title: L.t("iOS isn’t sharing screen state", "iOS 未共享屏幕状态"),
+        message: L.t("Controls opened, but iOS didn’t say which app is in front. Only one device can ask at a time.", "控制已开启，但 iOS 没有说明哪个应用在前台。同一时间只能有一个设备询问。"),
+        steps: [L.t("Unplug this iPhone from your Mac, or close Xcode, Device Hub and Accessibility Inspector.", "拔掉这台 iPhone 与 Mac 的连接，或关闭 Xcode、Device Hub 和 Accessibility Inspector。"),
+                L.t("Close other apps that control this iPhone.", "关闭其他控制这台 iPhone 的应用。"),
+                L.t("Restart your iPhone if it still happens.", "如果仍如此，请重启 iPhone。")]) }
+    static var panelOpen: Self { Self(code: 61, title: L.t("Come back to SkyDive", "回到 SkyDive"),
+        message: L.t("A system panel stayed open, so setup stopped.", "一个系统面板一直开着，设置因此停止。"),
+        steps: [L.t("Close the panel, keep SkyDive on screen and tap Try again.", "关闭面板，让 SkyDive 留在屏幕上，点按重试。")]) }
+    static var networkChange: Self { Self(code: 62, title: L.t("The network didn’t change in time", "网络没有及时切换"),
+        message: L.t("SkyDive was waiting for you to change Airplane Mode or Cellular Data.", "SkyDive 在等你切换飞行模式或蜂窝数据。"),
+        steps: [L.t("Turn cellular back on if you still need it.", "如果还需要，重新打开蜂窝网络。"), L.t("Tap Try again when you’re ready.", "准备好后点按重试。")]) }
+    static var home: Self { Self(code: 63, title: L.t("The Home Screen didn’t open", "主屏幕没有打开"),
+        message: L.t("SkyDive couldn’t confirm a safe place to start.", "SkyDive 无法确认一个安全的起点。"),
+        steps: [L.t("Keep the phone unlocked and upright, then start again.", "保持手机解锁并竖直，然后重新开始。")]) }
+    static var setupTimeout: Self { Self(code: 64, title: L.t("Setup took too long", "设置耗时太久"),
+        message: L.t("SkyDive stopped so the local VPN wouldn’t stay on.", "SkyDive 已停止，以免本地 VPN 一直开着。"),
+        steps: [L.t("Tap Try again.", "点按重试。"), L.t("If it repeats, restart your iPhone.", "如果反复出现，请重启 iPhone。")]) }
 
-    static let restoreCellular = Self(code: 65, title: "Turn cellular back on",
-        message: "SkyDive stopped while this iPhone was offline.",
-        steps: [restoreStep], fix: .retry)
-    static let restoreStep = "Turn off Airplane Mode, or turn Cellular Data back on in Control Center."
+    static var restoreCellular: Self { Self(code: 65, title: L.t("Turn cellular back on", "重新打开蜂窝网络"),
+        message: L.t("SkyDive stopped while this iPhone was offline.", "SkyDive 停止时这台 iPhone 处于离线状态。"),
+        steps: [restoreStep], fix: .retry) }
+    static var restoreStep: String { L.t("Turn off Airplane Mode, or turn Cellular Data back on in Control Center.", "关闭飞行模式，或在控制中心重新打开蜂窝数据。") }
 
     // MARK: 70–79 Session
     static func session(_ message: String) -> Self {
-        Self(code: 70, title: "Session ended", message: message)
+        Self(code: 70, title: L.t("Session ended", "会话已结束"), message: message)
     }
-    static let microphone = Self(code: 71, title: "Microphone is off",
-        message: "Skydive can’t hear you without the microphone.",
-        steps: ["Tap Open Settings and turn on Microphone."], fix: .appSettings)
-    static let noMedia = Self(code: 72, title: "Skydive isn’t getting your screen",
-        message: "The screen or microphone stopped reaching OpenAI.",
-        steps: ["Start again, turn on Microphone and choose Share Entire Screen.",
-                "Check your internet connection. If you normally use a VPN, open the guide from Details to keep it connected."])
+    static var microphone: Self { Self(code: 71, title: L.t("Microphone is off", "麦克风未开启"),
+        message: L.t("Skydive can’t hear you without the microphone.", "没有麦克风，Skydive 听不到你说话。"),
+        steps: [L.t("Tap Open Settings and turn on Microphone.", "点按打开设置，开启麦克风。")], fix: .appSettings) }
+    static var noMedia: Self { Self(code: 72, title: L.t("Skydive isn’t getting your screen", "Skydive 没有收到你的屏幕"),
+        message: L.t("The screen or microphone stopped reaching OpenAI.", "屏幕或麦克风不再传到 OpenAI。"),
+        steps: [L.t("Start again, turn on Microphone and choose Share Entire Screen.", "重新开始，打开麦克风并选择共享整个屏幕。"),
+                L.t("Check your internet connection. If you normally use a VPN, open the guide from Details to keep it connected.", "检查网络连接。如果你平时使用 VPN，从详情打开指南，了解如何保持它连接。")]) }
     static func service(_ message: String, by name: String = "Skydive") -> Self {
-        Self(code: 73, title: "Couldn’t reach \(name)", message: message,
-             steps: ["Check your internet connection and try again.",
-                     "If you normally use a VPN, SkyDive Local replaced it for this call. Open the guide from Details to share one VPN instead."])
+        Self(code: 73, title: L.t("Couldn’t reach \(name)", "无法连接 \(name)"), message: message,
+             steps: [L.t("Check your internet connection and try again.", "检查网络连接后重试。"),
+                     L.t("If you normally use a VPN, SkyDive Local replaced it for this call. Open the guide from Details to share one VPN instead.", "如果你平时使用 VPN，本次通话中 SkyDive Local 替代了它。从详情打开指南，了解如何改为共享同一个 VPN。")])
     }
     static func account(_ message: String, at name: String = "ChatGPT") -> Self {
-        Self(code: 74, title: "\(name) needs attention", message: message, fix: .signIn)
+        Self(code: 74, title: L.t("\(name) needs attention", "\(name) 需要处理"), message: message, fix: .signIn)
     }
     static func refused(_ trouble: ServiceTrouble) -> Self {
         let message: String, steps: [String]
         switch trouble.kind {
         case .usage:
-            message = "Your account has reached its Skydive limit."
-            steps = ["Check your Skydive usage in ChatGPT.", "Start again after it resets."]
+            message = L.t("Your account has reached its Skydive limit.", "你的账号已达到 Skydive 用量上限。")
+            steps = [L.t("Check your Skydive usage in ChatGPT.", "在 ChatGPT 中查看你的 Skydive 用量。"), L.t("Start again after it resets.", "等它重置后再重新开始。")]
         case .access:
-            return Self(code: 76, title: "This account can’t use Skydive",
-                message: "OpenAI turned down this ChatGPT account. SkyDive is free and has no plan of its own.",
-                steps: ["Check your ChatGPT plan. Pro and Business Premium include Skydive. Plus only has a limited trial.",
-                        "In the EEA, the UK and Switzerland, only Business Premium includes it.",
-                        "To use another account, sign out in SkyDive and connect ChatGPT again."]).traced(trouble.note)
+            return Self(code: 76, title: L.t("This account can’t use Skydive", "此账号无法使用 Skydive"),
+                message: L.t("OpenAI turned down this ChatGPT account. SkyDive is free and has no plan of its own.", "OpenAI 拒绝了这个 ChatGPT 账号。SkyDive 是免费的，没有自己的套餐。"),
+                steps: [L.t("Check your ChatGPT plan. Pro and Business Premium include Skydive. Plus only has a limited trial.", "查看你的 ChatGPT 套餐。Pro 和 Business Premium 包含 Skydive，Plus 只有有限试用。"),
+                        L.t("In the EEA, the UK and Switzerland, only Business Premium includes it.", "在欧洲经济区、英国和瑞士，只有 Business Premium 包含它。"),
+                        L.t("To use another account, sign out in SkyDive and connect ChatGPT again.", "要使用其他账号，在 SkyDive 中退出登录，再重新连接 ChatGPT。")]).traced(trouble.note)
         case .setup:
-            message = "Skydive didn’t accept how SkyDive started the call."
-            steps = ["Update SkyDive in TestFlight, then try again.",
-                     "If it’s up to date, tap Details and send the report."]
+            message = L.t("Skydive didn’t accept how SkyDive started the call.", "Skydive 不接受 SkyDive 启动通话的方式。")
+            steps = [L.t("Update SkyDive in TestFlight, then try again.", "在 TestFlight 中更新 SkyDive，再重试。"),
+                     L.t("If it’s up to date, tap Details and send the report.", "如果已是最新版，点按详情并发送报告。")]
         case .expired:
-            message = "The call reached the longest time Skydive allows."
-            steps = ["Tap Try again to start a new one."]
+            message = L.t("The call reached the longest time Skydive allows.", "通话达到了 Skydive 允许的最长时长。")
+            steps = [L.t("Tap Try again to start a new one.", "点按重试，开始新的通话。")]
         case .backlog, .unacknowledged, .rejected, .other:
-            message = "Skydive reported a problem and couldn’t continue. Your setup is fine."
-            steps = ["Tap Try again.", "If it keeps happening, tap Details and send the report."]
+            message = L.t("Skydive reported a problem and couldn’t continue. Your setup is fine.", "Skydive 报告了一个问题，无法继续。你的设置没有问题。")
+            steps = [L.t("Tap Try again.", "点按重试。"), L.t("If it keeps happening, tap Details and send the report.", "如果反复出现，点按详情并发送报告。")]
         }
-        return Self(code: 75, title: "Skydive stopped the call", message: message, steps: steps).traced(trouble.note)
+        return Self(code: 75, title: L.t("Skydive stopped the call", "Skydive 结束了通话"), message: message, steps: steps).traced(trouble.note)
     }
 
     /// OpenAI answered the request to start a call with something else.
     static func declined(_ status: Int, _ reply: Data) -> Self {
         let event = (try? JSONSerialization.jsonObject(with: reply)) as? [String: Any] ?? [:]
         guard !(500...599).contains(status) else {
-            return Self.service("Skydive isn’t available right now. OpenAI had a problem starting the call.").traced("HTTP \(status)")
+            return Self.service(L.t("Skydive isn’t available right now. OpenAI had a problem starting the call.", "Skydive 目前不可用。OpenAI 启动通话时出了问题。")).traced("HTTP \(status)")
         }
         let trouble = ServiceTrouble(event, status: status)
         return Self.refused(trouble).traced("HTTP \(status) \(trouble.note)")
@@ -258,13 +258,13 @@ extension FlightFault {
     var link: URL { URL(string: Self.guide.absoluteString + "#" + label.lowercased()) ?? Self.guide }
 
     /// Every fixed entry, for tests and for checking the guide.
-    static let all: [Self] = [.localNetwork, .pairWiFi, .pairTimeout, .pairDeclined, .pairLocked, .pairSaved, .pairSetup,
+    static var all: [Self] { [.localNetwork, .pairWiFi, .pairTimeout, .pairDeclined, .pairLocked, .pairSaved, .pairSetup,
         .vpnPermission, .vpnStart, .vpnLost, .vpnStop,
         .cellular, .notFound, .occupied, .pairingRejected, .identity, .verification, .tunnel, .services, .locked, .internalProblem,
         .developerMode, .supportWiFi, .download, .storage, .integrity, .request, .apple, .denied, .install, .settling, .existing, .inventory, .paused,
         .foreground, .panelOpen, .networkChange, .home, .setupTimeout, .restoreCellular,
         .session("Ended."), .microphone, .noMedia, .service("Unavailable."), .account("Expired."),
-        .refused(ServiceTrouble([:])), .refused(ServiceTrouble([:], status: 403))]
+        .refused(ServiceTrouble([:])), .refused(ServiceTrouble([:], status: 403))] }
 }
 
 /// An error from Skydive, reduced to fixed words. Its own text can quote what

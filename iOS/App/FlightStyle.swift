@@ -189,7 +189,7 @@ struct FlightCloud: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Microphone level")
+        .accessibilityLabel(L.t("Microphone level", "麦克风音量"))
         .accessibilityValue(levelText)
         .accessibilityHidden(!live)
     }

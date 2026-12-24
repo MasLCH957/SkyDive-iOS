@@ -29,6 +29,13 @@ struct LiveView: View {
         case help = "How it works"
         case router = "Your API"
         var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .settings: return L.t("Settings", "设置")
+            case .help: return L.t("How it works", "使用方法")
+            case .router: return L.t("Your API", "你的 API")
+            }
+        }
     }
 
     private var idle: Bool {
@@ -242,7 +249,7 @@ struct LiveView: View {
         }
         .buttonStyle(.plain)
         .disabled(!idle).opacity(idle ? 1 : 0).accessibilityHidden(!idle)
-        .accessibilityLabel(panel.rawValue)
+        .accessibilityLabel(panel.label)
         .accessibilityIdentifier(panel == .settings ? "flight.settings" : "flight.help")
     }
     private var orb: some View {
@@ -274,7 +281,7 @@ struct LiveView: View {
         switch model.phase {
         case .idle:
             if interrupted, let fault = model.fault { return fault.title }
-            if !setup.paired { return setup.title.isEmpty ? "Your iPhone, by voice" : setup.title }
+            if !setup.paired { return setup.title.isEmpty ? L.t("Your iPhone, by voice", "用语音控制你的 iPhone") : setup.title }
             if model.checked { return L.t("Controls verified", "控制已验证") }
             if shouldCheck { return L.t("Check iPhone controls", "检查手机控制") }
             if !model.signedIn { return L.t("Connect your account", "连接你的账号") }

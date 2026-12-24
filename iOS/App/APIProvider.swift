@@ -13,7 +13,7 @@ struct APIProvider: Codable, Identifiable, Equatable, Sendable {
             case .deepseek: "DeepSeek"
             case .openai: "OpenAI"
             case .openrouter: "OpenRouter"
-            case .custom: "Custom"
+            case .custom: L.t("Custom", "自定义")
             }
         }
     }
@@ -32,7 +32,7 @@ struct APIProvider: Codable, Identifiable, Equatable, Sendable {
     static let openrouter = APIProvider(id: "openrouter", kind: .openrouter, name: "OpenRouter",
                                         baseURL: "https://openrouter.ai/api/v1", model: "")
     static func custom() -> APIProvider {
-        APIProvider(id: "custom-" + UUID().uuidString, kind: .custom, name: "Custom", baseURL: "", model: "")
+        APIProvider(id: "custom-" + UUID().uuidString, kind: .custom, name: L.t("Custom", "自定义"), baseURL: "", model: "")
     }
     static let presets = [deepseek, openai, openrouter]
 

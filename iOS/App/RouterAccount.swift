@@ -24,20 +24,20 @@ enum RouterVault {
     static func write(_ key: String, for provider: APIProvider) throws {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty, key.utf8.count < 1000, !key.contains(where: { $0.isWhitespace }) else {
-            throw GlideError.account("That doesn’t look like an API key.")
+            throw GlideError.account(L.t("That doesn’t look like an API key.", "这看起来不像 API 密钥。"))
         }
         let fields: [String: Any] = [kSecValueData as String: Data(key.utf8),
                                      kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
         let slot = query(provider)
         var status = SecItemUpdate(slot as CFDictionary, fields as CFDictionary)
         if status == errSecItemNotFound { status = SecItemAdd(slot.merging(fields) { _, new in new } as CFDictionary, nil) }
-        guard status == errSecSuccess else { throw GlideError.account("Unlock your phone to save the key.") }
+        guard status == errSecSuccess else { throw GlideError.account(L.t("Unlock your phone to save the key.", "解锁手机以保存密钥。")) }
     }
     @MainActor static func clear() throws { try clear(current) }
     static func clear(_ provider: APIProvider) throws {
         let status = SecItemDelete(query(provider) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw GlideError.account("Couldn’t remove the saved key. Unlock your iPhone and try again.")
+            throw GlideError.account(L.t("Couldn’t remove the saved key. Unlock your iPhone and try again.", "无法移除已保存的密钥。解锁 iPhone 后重试。"))
         }
     }
     @MainActor static var saved: Bool { read() != nil }
@@ -63,7 +63,7 @@ enum RouterLogin {
         let (data, response) = try await URLSession(configuration: .ephemeral).data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               let key = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["key"] as? String else {
-            throw GlideError.account("OpenRouter didn’t finish the sign-in. Try again.")
+            throw GlideError.account(L.t("OpenRouter didn’t finish the sign-in. Try again.", "OpenRouter 没有完成登录，请重试。"))
         }
         return key
     }

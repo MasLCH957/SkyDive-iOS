@@ -11,16 +11,16 @@ enum VoiceEngine: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var name: String {
         switch self {
-        case .ios: return "iOS speech + your API"
-        case .sensevoice: return "SenseVoice offline + your API"
+        case .ios: return L.t("iOS speech + your API", "iOS 语音 + 你的 API")
+        case .sensevoice: return L.t("SenseVoice offline + your API", "SenseVoice 离线 + 你的 API")
         case .gemini: return "Gemini Live"
         }
     }
     var note: String {
         switch self {
-        case .ios: return "Default, works offline for speech"
-        case .sensevoice: return "On-phone Chinese recognition, model download below"
-        case .gemini: return "Full-duplex voice, needs a Gemini key"
+        case .ios: return L.t("Default, works offline for speech", "默认，语音识别可离线")
+        case .sensevoice: return L.t("On-phone Chinese recognition, model download below", "本机中文识别，在下方下载模型")
+        case .gemini: return L.t("Full-duplex voice, needs a Gemini key", "全双工语音，需要 Gemini 密钥")
         }
     }
     var icon: String {
@@ -69,7 +69,7 @@ enum GeminiVault {
     static func write(_ key: String) throws {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty, key.utf8.count < 1000, !key.contains(where: { $0.isWhitespace }) else {
-            throw GlideError.account("That doesn't look like an API key.")
+            throw GlideError.account(L.t("That doesn't look like an API key.", "这看起来不像 API 密钥。"))
         }
         let fields: [String: Any] = [kSecValueData as String: Data(key.utf8),
                                      kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
@@ -77,7 +77,7 @@ enum GeminiVault {
         if status == errSecItemNotFound {
             status = SecItemAdd(query.merging(fields) { _, new in new } as CFDictionary, nil)
         }
-        guard status == errSecSuccess else { throw GlideError.account("Unlock your phone to save the key.") }
+        guard status == errSecSuccess else { throw GlideError.account(L.t("Unlock your phone to save the key.", "解锁手机以保存密钥。")) }
     }
     static func clear() {
         _ = SecItemDelete(query as CFDictionary)
@@ -89,6 +89,10 @@ enum GeminiVault {
 /// Google's Live API WebSocket guide (setup first, realtimeInput audio
 /// 16 kHz PCM16 / video JPEG, serverContent audio 24 kHz PCM16,
 /// toolCall -> toolResponse).
+/// Internal signal: the server sent goAway and a resumption handle is
+/// held, so redial at once instead of failing the call.
+private enum GeminiReconnect: Error { case goAway }
+
 @MainActor final class GeminiLiveCall: PhoneCall {
     private let microphone = LiveVoice(rate: 16_000)
     var voice: any VoiceInput { microphone }
@@ -121,6 +125,20 @@ enum GeminiVault {
     private var lastTap: (x: Double, y: Double)?
     private var asked: (id: UUID, yes: Bool?)?
     private var heard = ""
+    // Session resumption, memory only: the latest handle from
+    // sessionResumptionUpdate, resent in setup after a drop or goAway.
+    private var resumeHandle: String?
+    private(set) var tokenTotal = 0
+    private var lastUsageTotal = 0
+    private var setupDone = false
+    private var flushing = false
+    private var pending: [[String: Any]] = []
+    private var reconnects = 0
+    private var closed = false
+    // Soft pause: while the owner is speaking (or just barged in), gesture
+    // dispatch waits instead of acting on a plan they may be replacing.
+    private var freezeUntil = 0.0
+    private var actionsFrozen: Bool { now < freezeUntil }
     private var now: Double { ProcessInfo.processInfo.systemUptime }
     var alive: Bool { active && valid?() == true }
 
@@ -138,28 +156,78 @@ enum GeminiVault {
 
     func connect(account: GlideAccount, capture: PhoneCapture, earlier: String?) async throws {
         guard let key = GeminiVault.read() else {
-            throw GlideError.account("Add your Gemini key in Settings first.")
+            throw GlideError.account(L.t("Add your Gemini key in Settings first.", "请先在设置中添加 Gemini 密钥。"))
         }
         self.capture = capture
+        closed = false
         preparePlayer()
+        microphone.send = { [weak self] data in
+            Task { @MainActor [weak self] in self?.sendAudio(data) }
+        }
+        // One call, possibly several sockets: a goAway with a resumption
+        // handle redials at once, a drop retries with backoff, and only a
+        // failure that outlasts the budget reaches FlightLive.
+        while true {
+            let usedHandle = resumeHandle != nil
+            do {
+                try await runSocket(key: key)
+                return
+            } catch GeminiReconnect.goAway {
+                teardownSocket()
+                if closed { return }
+                reconnects += 1
+                guard reconnects <= 5 else {
+                    throw FlightFault.service(L.t("Gemini Live is closing this session. Start again.", "Gemini Live 正在关闭此会话，请重新开始。"), by: "Gemini")
+                }
+            } catch is CancellationError {
+                teardownSocket()
+                throw CancellationError()
+            } catch {
+                let wasSetup = setupDone
+                teardownSocket()
+                if closed { return }
+                // A handle the server no longer accepts fails before
+                // setupComplete; drop it and fall back to a fresh session.
+                let staleHandle = usedHandle && !wasSetup
+                if staleHandle { resumeHandle = nil }
+                guard greeted || staleHandle else { throw error }
+                reconnects += 1
+                guard reconnects <= 5 else { throw error }
+                onTrouble?("gemini reconnect \(reconnects)")
+                try? await Task.sleep(for: .seconds(Self.backoff(reconnects)))
+                if closed { return }
+            }
+        }
+    }
+    /// 0.5 s doubling to an 8 s cap, for reconnect attempts 1...5.
+    private static func backoff(_ attempt: Int) -> Double {
+        min(0.5 * pow(2.0, Double(attempt - 1)), 8)
+    }
+    private func teardownSocket() {
+        setupDone = false
+        socket?.cancel(with: .goingAway, reason: nil)
+        socket = nil
+        session?.invalidateAndCancel()
+        session = nil
+    }
+    private func runSocket(key: String) async throws {
         var parts = URLComponents()
         parts.scheme = "wss"
         parts.host = "generativelanguage.googleapis.com"
         parts.path = "/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
         parts.queryItems = [URLQueryItem(name: "key", value: key)]
-        guard let url = parts.url else { throw GlideError.account("That Gemini key can't be used.") }
+        guard let url = parts.url else { throw GlideError.account(L.t("That Gemini key can't be used.", "该 Gemini 密钥无法使用。")) }
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 30
         let session = URLSession(configuration: config)
         self.session = session
         let socket = session.webSocketTask(with: url)
         self.socket = socket
+        setupDone = false
         socket.resume()
-        try await send(Self.setupMessage(folds: capture.pose?.folds == true))
-        microphone.send = { [weak self] data in
-            Task { @MainActor [weak self] in self?.sendAudio(data) }
-        }
-        // Receive until the socket closes; FlightLive redials on a drop.
+        // Setup goes first and alone; everything else queues until
+        // setupComplete (sending earlier closes the socket with 1007).
+        try await send(Self.setupMessage(folds: capture?.pose?.folds == true, handle: resumeHandle))
         while true {
             let message = try await socket.receive()
             let data: Data
@@ -170,31 +238,57 @@ enum GeminiVault {
             }
             guard let body = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { continue }
             try await handle(body)
-            if !active, greeted { return }
+            if closed { return }
         }
     }
 
     private func handle(_ body: [String: Any]) async throws {
+        if let update = body["sessionResumptionUpdate"] as? [String: Any] {
+            noteResumption(update)
+        }
+        if let usage = body["usageMetadata"] as? [String: Any] {
+            noteUsage(usage)
+        }
         if body["setupComplete"] != nil {
-            guard !greeted else { return }
-            greeted = true
-            active = true
+            guard !setupDone else { return }
+            setupDone = true
+            reconnects = 0
             busyAt = now
             startFrames()
-            try await onConnected?()
+            if !greeted {
+                greeted = true
+                active = true
+                try await onConnected?()
+            } else {
+                // Resumed or fresh after a drop: show the current screen
+                // at once, without rerunning FlightLive's opening.
+                sendFrame()
+            }
+            await flushPending()
             // The server closes an idle socket after 120 s; frames and
             // microphone audio keep it fed from here.
             return
         }
         if body["goAway"] != nil {
-            onTrouble?("gemini goAway")
-            throw FlightFault.service("Gemini Live is closing this session. Start again.", by: "Gemini")
+            guard resumeHandle != nil else {
+                onTrouble?("gemini goAway")
+                throw FlightFault.service(L.t("Gemini Live is closing this session. Start again.", "Gemini Live 正在关闭此会话，请重新开始。"), by: "Gemini")
+            }
+            onTrouble?("gemini goAway reconnect")
+            throw GeminiReconnect.goAway
         }
         if let call = body["toolCall"] as? [String: Any] {
             await answerTools(call)
         }
         guard let content = body["serverContent"] as? [String: Any] else { return }
-        if content["interrupted"] as? Bool == true { flushPlayer() }
+        if content["interrupted"] as? Bool == true {
+            flushPlayer()
+            noteUserVoice()
+        }
+        if let input = content["inputTranscription"] as? [String: Any],
+           let text = input["text"] as? String, !text.isEmpty {
+            noteUserVoice()
+        }
         if let turn = content["modelTurn"] as? [String: Any],
            let parts = turn["parts"] as? [[String: Any]] {
             for part in parts {
@@ -216,7 +310,28 @@ enum GeminiVault {
         if content["turnComplete"] as? Bool == true {
             heard = ""
             busyAt = now
+            freezeUntil = 0
         }
+    }
+    private func noteResumption(_ update: [String: Any]) {
+        // While the model speaks or runs tools the update says
+        // resumable: false with no handle; keep the last good one.
+        let resumable = update["resumable"] as? Bool ?? true
+        guard resumable, let handle = update["newHandle"] as? String, !handle.isEmpty else { return }
+        resumeHandle = handle
+    }
+    private func noteUsage(_ usage: [String: Any]) {
+        let total = (usage["totalTokenCount"] as? NSNumber)?.intValue ?? 0
+        guard total > 0 else { return }
+        // The server reports a running total; add only the growth so
+        // repeated reports don't double-count. A smaller total means a
+        // fresh session started counting again.
+        let growth = total >= lastUsageTotal ? total - lastUsageTotal : total
+        tokenTotal += growth
+        lastUsageTotal = total
+    }
+    private func noteUserVoice() {
+        freezeUntil = max(freezeUntil, now + 1.2)
     }
 
     // MARK: Sending
@@ -224,15 +339,41 @@ enum GeminiVault {
     private func send(_ body: [String: Any]) async throws {
         guard let socket, let data = try? JSONSerialization.data(withJSONObject: body),
               let text = String(data: data, encoding: .utf8) else {
-            throw FlightFault.service("Couldn't reach Gemini Live.", by: "Gemini")
+            throw FlightFault.service(L.t("Couldn't reach Gemini Live.", "无法连接 Gemini Live。"), by: "Gemini")
         }
         try await socket.send(.string(text))
     }
     private func sendQuietly(_ body: [String: Any]) {
+        guard setupDone, !flushing else { queue(body); return }
         Task { [weak self] in try? await self?.send(body) }
+    }
+    /// Held until setupComplete, then flushed in order. Audio from a
+    /// reconnect gap is kept briefly; the oldest audio goes first when
+    /// the queue fills, never a tool response or typed words.
+    private func queue(_ body: [String: Any]) {
+        pending.append(body)
+        while pending.count > 240 {
+            let stale = pending.firstIndex { ($0["realtimeInput"] as? [String: Any])?["audio"] != nil }
+            pending.remove(at: stale ?? 0)
+        }
+    }
+    private func flushPending() async {
+        guard !flushing else { return }
+        flushing = true
+        while setupDone, !pending.isEmpty {
+            let body = pending.removeFirst()
+            try? await send(body)
+        }
+        flushing = false
     }
     private func sendAudio(_ data: Data) {
         guard active, !paused else { return }
+        // The owner speaking over silence (not echo of Gemini's own
+        // voice) freezes gesture dispatch until they finish. This runs
+        // off the microphone, so it lands even mid-tool-call.
+        if now > playUntil + 0.3, now - microphone.lastLoud < 0.15 {
+            noteUserVoice()
+        }
         // While Gemini speaks through the speaker and the owner chose not
         // to listen over answers, hold the microphone (echo guard).
         if !SpeechChoice.open, now < playUntil + 0.25 { return }
@@ -316,6 +457,11 @@ enum GeminiVault {
                 guard await deliver([.tap(point.x, point.y)]) else { return "failed. A tap didn't arrive." }
             }
             return "ok."
+        case .hold(let x, let y, let seconds):
+            lastTap = (x, y)
+            let ok = await deliver([.hold(x, y, seconds)])
+            if ok { sendFrame() }
+            return ok ? "ok." : "failed. The press didn't arrive."
         case .gestures(let gestures):
             let ok = await deliver(gestures)
             if ok { sendFrame() }
@@ -323,7 +469,17 @@ enum GeminiVault {
         }
     }
     private func deliver(_ gestures: [Gesture]) async -> Bool {
+        // Soft pause: the owner is speaking, possibly replacing the plan
+        // these gestures came from. Wait for them to finish; if they keep
+        // talking past the cap, fail so the model replans on what they
+        // actually asked for.
+        let deadline = now + 6
+        while actionsFrozen, now < deadline, alive, !paused {
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        guard !actionsFrozen else { return false }
         for gesture in gestures {
+            guard !actionsFrozen else { return false }
             guard gesture.valid, alive, !paused, let perform else { return false }
             guard (try? await perform(gesture)) == true else { return false }
         }
@@ -386,6 +542,15 @@ enum GeminiVault {
 
     // MARK: From FlightLive
 
+    /// FlightLive redials a fresh instance after a drop that outlasted
+    /// the internal retries; inherit the handle so that session resumes
+    /// too, instead of starting over.
+    func resume(after previous: any PhoneCall) {
+        guard let other = previous as? GeminiLiveCall else { return }
+        resumeHandle = other.resumeHandle
+        tokenTotal = other.tokenTotal
+        lastUsageTotal = other.lastUsageTotal
+    }
     func arm() {
         guard alive, !paused else { return }
         microphone.enabled = true
@@ -418,8 +583,13 @@ enum GeminiVault {
         asked?.yes = yes
     }
     func close() {
+        closed = true
         active = false
         paused = false
+        setupDone = false
+        pending.removeAll()
+        freezeUntil = 0
+        resumeHandle = nil
         microphone.stop()
         frames?.cancel(); frames = nil
         socket?.cancel(with: .normalClosure, reason: nil)
@@ -435,7 +605,7 @@ enum GeminiVault {
 
     // MARK: Setup
 
-    private static func setupMessage(folds: Bool) -> [String: Any] {
+    private static func setupMessage(folds: Bool, handle: String?) -> [String: Any] {
         let instruction = PhoneMove.manual(pixels: false, folds: folds) + SessionMemory.prompt + """
 
         You hear the owner live and see their screen about once a second. The owner speaks \(SpeechLanguage.current.promptName). Speak replies aloud in that language, briefly. Use the tools to act; after a tool result, look at the newest screen picture before the next step. The faint red grid on pictures marks every 100 of 0-1000; a red crosshair is where your last tap landed.
@@ -445,11 +615,22 @@ enum GeminiVault {
              "description": tool["description"] as? String ?? "",
              "parameters": geminiSchema(tool["parameters"] as? [String: Any] ?? [:])]
         }
+        // Empty sessionResumption turns resumption on; with a handle it
+        // resumes that session. Compression keeps a long call inside
+        // the context window instead of ending it.
+        var resumption: [String: Any] = [:]
+        if let handle { resumption["handle"] = handle }
+        let compression: [String: Any] = [
+            "triggerTokens": 16384,
+            "slidingWindow": ["targetTokens": 8192],
+        ]
         let setup: [String: Any] = [
             "model": "models/" + GeminiChoice.model,
             "generationConfig": ["responseModalities": ["AUDIO"]],
             "systemInstruction": ["parts": [["text": instruction]]],
             "tools": [["functionDeclarations": declarations]],
+            "contextWindowCompression": compression,
+            "sessionResumption": resumption,
             "inputAudioTranscription": [String: Any](),
             "outputAudioTranscription": [String: Any](),
         ]

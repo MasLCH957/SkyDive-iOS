@@ -7,7 +7,10 @@ import UserNotifications
 enum SettingsStep { case signIn, router, pair, test, check, guide, forget }
 
 enum ActionButton {
-    static let steps = "In iPhone Settings, open Action Button, swipe to Shortcut and choose SkyDive, then Start a Call. Press it to start a call and again to end it. You can also say “Hey Siri, start SkyDive.”"
+    static var steps: String {
+        L.t("In iPhone Settings, open Action Button, swipe to Shortcut and choose SkyDive, then Start a Call. Press it to start a call and again to end it. You can also say “Hey Siri, start SkyDive.”",
+            "在 iPhone 设置中打开操作按钮，滑到快捷指令并选择 SkyDive，再选开始通话。按一下开始通话，再按一下结束。也可以说“嘿 Siri，启动 SkyDive”。")
+    }
 }
 
 /// How answers sound. Kept on this phone.
@@ -89,7 +92,7 @@ struct SettingsPage: View {
                 }
             }
             SettingsPrivacy(paired: paired, signedIn: signedIn, brain: brain, forget: { go(.forget) }, signOut: signOut)
-            FlightSection(title: L.key("About", "关于"), footer: "Maintained by Mas (MasLCH957). Fork of PallavAg/mobile-dive with MiniSkydive brain pieces (MiG-NJU/MiniSkydive, Apache-2.0). Interface adapted from JuanQuenga/skydive-ios (Apache-2.0).") {
+            FlightSection(title: L.key("About", "关于"), footer: L.key("Maintained by Mas (MasLCH957). Fork of PallavAg/mobile-dive with MiniSkydive brain pieces (MiG-NJU/MiniSkydive, Apache-2.0). Interface adapted from JuanQuenga/skydive-ios (Apache-2.0).", "由 Mas（MasLCH957）维护。Fork 自 PallavAg/mobile-dive，加入 MiniSkydive 的大脑组件（MiG-NJU/MiniSkydive，Apache-2.0）。界面改编自 JuanQuenga/skydive-ios（Apache-2.0）。")) {
                 Outside(title: "GitHub", note: "MasLCH957/SkyDive-iOS", icon: "chevron.left.forwardslash.chevron.right", hue: .sky,
                     link: URL(string: "https://github.com/MasLCH957/SkyDive-iOS")!)
             }
@@ -390,12 +393,14 @@ private struct SettingsVoice: View {
     private var sense: Bool { engine == VoiceEngine.sensevoice.rawValue }
     private var voiceFooter: String {
         if gemini {
-            return "Gemini Live hears you, sees your screen about once a second and speaks back over one connection. It uses your Gemini key and its quota; the free tier may run out. Applies from the next call, with Your own API."
+            return L.t("Gemini Live hears you, sees your screen about once a second and speaks back over one connection. It uses your Gemini key and its quota; the free tier may run out. Applies from the next call, with Your own API.",
+                       "Gemini Live 通过一条连接听你说话、约每秒看一次屏幕并语音回复。它使用你的 Gemini 密钥和配额，免费额度可能用完。配合你自己的 API，下次通话起生效。")
         }
         if sense {
-            return "SenseVoice hears you on this phone, offline, in Chinese and English; your configured API model sees the screen and acts. The model is downloaded once below and can be deleted any time."
+            return L.t("SenseVoice hears you on this phone, offline, in Chinese and English; your configured API model sees the screen and acts. The model is downloaded once below and can be deleted any time.",
+                       "SenseVoice 在这台手机上离线听你说话，支持中文和英文；你配置的 API 模型看屏幕并执行操作。模型在下方下载一次，可随时删除。")
         }
-        return "iOS hears you on this phone; your configured API model sees the screen and acts."
+        return L.t("iOS hears you on this phone; your configured API model sees the screen and acts.", "iOS 在这台手机上听你说话；你配置的 API 模型看屏幕并执行操作。")
     }
     var body: some View {
         FlightSection(title: L.key("Voice", "语音"),
@@ -423,7 +428,7 @@ private struct SettingsVoice: View {
                     Button(role: .destructive) {
                         GeminiVault.clear()
                         geminiSaved = false
-                        geminiNote = "Gemini key removed."
+                        geminiNote = L.t("Gemini key removed.", "Gemini 密钥已移除。")
                     } label: {
                         FlightRow(title: L.key("Remove Gemini key", "移除 Gemini 密钥"), icon: "trash", hue: .rose)
                     }
@@ -458,7 +463,7 @@ private struct SettingsVoice: View {
     private func pick(_ choice: VoiceEngine) {
         engine = choice.rawValue
         if choice == .sensevoice && !SenseModel.installed {
-            senseNote = "Download the SenseVoice model below first, then start a call."
+            senseNote = L.t("Download the SenseVoice model below first, then start a call.", "请先在下方下载 SenseVoice 模型，再开始通话。")
         } else {
             senseNote = nil
         }
@@ -471,7 +476,7 @@ private struct SettingsVoice: View {
                       icon: "checkmark.circle.fill", hue: .mint)
             Button(role: .destructive) {
                 senseStore.delete()
-                senseNote = "SenseVoice model deleted."
+                senseNote = L.t("SenseVoice model deleted.", "SenseVoice 模型已删除。")
             } label: {
                 FlightRow(title: L.key("Delete SenseVoice model", "删除 SenseVoice 模型"), icon: "trash", hue: .rose)
             }
@@ -483,10 +488,34 @@ private struct SettingsVoice: View {
                 ProgressView(value: fraction)
             }
             .padding(.horizontal, 18).padding(.vertical, 10)
-            Button(role: .destructive) { senseStore.cancel() } label: {
-                FlightRow(title: L.key("Cancel download", "取消下载"), icon: "xmark.circle", hue: .rose)
+            Button {
+                senseNote = nil
+                senseStore.cancel()
+            } label: {
+                FlightRow(title: L.key("Pause", "暂停"), icon: "pause.circle", hue: .rose)
             }
-            .buttonStyle(RowButton()).accessibilityIdentifier("flight.sensevoice.cancel")
+            .buttonStyle(RowButton()).accessibilityIdentifier("flight.sensevoice.pause")
+        case .paused(let fraction, let file):
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: sensePausedNote(fraction: fraction, file: file))
+                    .font(.footnote).foregroundStyle(FlightPalette.detail)
+                ProgressView(value: fraction)
+            }
+            .padding(.horizontal, 18).padding(.vertical, 10)
+            Button {
+                senseNote = nil
+                senseStore.resume()
+            } label: {
+                FlightRow(title: L.key("Resume download", "继续下载"), icon: "play.circle", hue: .sky) { RowArrow() }
+            }
+            .buttonStyle(RowButton()).accessibilityIdentifier("flight.sensevoice.resume")
+            Button(role: .destructive) {
+                senseStore.delete()
+                senseNote = L.t("Partial SenseVoice download deleted.", "SenseVoice 未完成下载已删除。")
+            } label: {
+                FlightRow(title: L.key("Delete", "删除"), icon: "trash", hue: .rose)
+            }
+            .buttonStyle(RowButton()).accessibilityIdentifier("flight.sensevoice.delete")
         case .verifying:
             FlightRow(title: L.key("SenseVoice model", "SenseVoice 模型"), note: L.key("Verifying download…", "正在校验下载…"),
                       icon: "hourglass", hue: .sky)
@@ -499,7 +528,10 @@ private struct SettingsVoice: View {
             .buttonStyle(RowButton()).accessibilityIdentifier("flight.sensevoice.download")
         }
         if case .failed(let message) = senseStore.state {
-            senseText(message)
+            senseText(senseFailureText(message))
+        }
+        if senseStore.canResume, let senseError: String = senseStore.lastError {
+            senseText(senseFailureText(senseError))
         }
         if let senseNote {
             senseText(senseNote)
@@ -507,29 +539,99 @@ private struct SettingsVoice: View {
     }
     private var senseInstalledNote: String {
         let mb = Double(SenseModel.diskBytes) / 1_000_000
-        return String(format: "Downloaded, %.0f MB on this phone. Works offline.", mb)
+        return String(format: L.t("Downloaded, %.0f MB on this phone. Works offline.", "已下载，在本机占 %.0f MB，可离线使用。"), mb)
     }
     private func senseProgressNote(fraction: Double, file: String) -> String {
-        let percent = Int(fraction * 100)
-        return "Downloading \(file) — \(percent)% of about 240 MB. Keep SkyDive open; Wi-Fi recommended."
+        let percent: Int = Int(fraction * 100)
+        return L.t("Downloading \(file) — \(percent)% of about 240 MB. Keep SkyDive open; Wi-Fi recommended.", "正在下载 \(file)——约 240 MB 的 \(percent)%。请保持 SkyDive 打开，建议使用 Wi-Fi。")
+    }
+    private func sensePausedNote(fraction: Double, file: String) -> String {
+        let percent: Int = Int(fraction * 100)
+        let bytes: Int64 = senseStore.downloadedBytes
+        let megabytes: Double = Double(bytes) / 1_000_000
+        let mbText: String = String(format: "%.0f", megabytes)
+        return L.t("Download paused at \(mbText) MB (\(percent)% of about 240 MB, \(file)). Resume keeps your progress; Wi-Fi recommended.",
+                   "下载已暂停，已下载 \(mbText) MB（约 240 MB 的 \(percent)%，\(file)）。继续下载会保留进度，建议使用 Wi-Fi。")
     }
     private func senseText(_ message: String) -> some View {
         Text(verbatim: message).font(.footnote).foregroundStyle(FlightPalette.detail)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 18).padding(.bottom, 8)
     }
+    /// SenseModelStore reports fixed English sentences; show them in the
+    /// interface language. Unknown wording passes through unchanged.
+    private func senseFailureText(_ message: String) -> String {
+        switch message {
+        case "Couldn't create the model folder.":
+            return L.t(message, "无法创建模型文件夹。")
+        case "The model download didn't finish. Try again on Wi-Fi.":
+            return L.t(message, "模型下载未完成，请在 Wi-Fi 下重试。")
+        case "Download failed. Try again on Wi-Fi.":
+            return L.t(message, "下载失败，请在 Wi-Fi 下重试。")
+        case "The download was interrupted. Your progress is kept; resume on Wi-Fi.":
+            return L.t(message, "下载已中断，进度已保留；请在 Wi-Fi 下继续下载。")
+        case "The connection ended early. Your progress is kept; resume on Wi-Fi.":
+            return L.t(message, "连接提前结束，进度已保留；请在 Wi-Fi 下继续下载。")
+        default:
+            break
+        }
+        let keptSuffix: String = " Your progress is kept; resume on Wi-Fi."
+        if message.hasPrefix("Download failed: "), message.hasSuffix(keptSuffix) {
+            let detail: String = String(message.dropFirst("Download failed: ".count).dropLast(keptSuffix.count))
+            return L.t(message, "下载失败：\(detail) 进度已保留；请在 Wi-Fi 下继续下载。")
+        }
+        let httpPrefix: String = "Download failed (HTTP "
+        let httpSuffix: String = "). Your progress is kept; resume on Wi-Fi."
+        if message.hasPrefix(httpPrefix), message.hasSuffix(httpSuffix) {
+            let code: String = String(message.dropFirst(httpPrefix.count).dropLast(httpSuffix.count))
+            return L.t(message, "下载失败（HTTP \(code)），进度已保留；请在 Wi-Fi 下继续下载。")
+        }
+        let resumePrefix: String = "The download server wouldn't resume "
+        let resumeSuffix: String = ". Try again on Wi-Fi."
+        if message.hasPrefix(resumePrefix), message.hasSuffix(resumeSuffix) {
+            let file: String = String(message.dropFirst(resumePrefix.count).dropLast(resumeSuffix.count))
+            return L.t(message, "下载服务器无法续传 \(file)，请在 Wi-Fi 下重试。")
+        }
+        let writePrefix: String = "Couldn't write the model file: "
+        if message.hasPrefix(writePrefix) {
+            let detail: String = String(message.dropFirst(writePrefix.count))
+            return L.t(message, "无法写入模型文件：\(detail)")
+        }
+        let savePrefix: String = "Couldn't save the download: "
+        let saveSuffix: String = " Your progress is kept."
+        if message.hasPrefix(savePrefix), message.hasSuffix(saveSuffix) {
+            let detail: String = String(message.dropFirst(savePrefix.count).dropLast(saveSuffix.count))
+            return L.t(message, "无法保存下载：\(detail) 进度已保留。")
+        }
+        let oversizeSuffix: String = " was larger than expected. It was deleted; try again on Wi-Fi."
+        if message.hasPrefix("The downloaded "), message.hasSuffix(oversizeSuffix) {
+            let file: String = String(message.dropFirst("The downloaded ".count).dropLast(oversizeSuffix.count))
+            return L.t(message, "下载的 \(file) 大于预期，已删除；请在 Wi-Fi 下重试。")
+        }
+        let failedPrefix = "Download failed: "
+        if message.hasPrefix(failedPrefix) {
+            let detail = String(message.dropFirst(failedPrefix.count))
+            return L.t(message, "下载失败：\(detail)")
+        }
+        let verifySuffix = " didn't verify. It was deleted; try again on Wi-Fi."
+        if message.hasPrefix("The downloaded "), message.hasSuffix(verifySuffix) {
+            let file = String(message.dropFirst("The downloaded ".count).dropLast(verifySuffix.count))
+            return L.t(message, "下载的 \(file) 校验未通过，已删除；请在 Wi-Fi 下重试。")
+        }
+        return message
+    }
     private func pasteGeminiKey() {
         guard let key = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines),
               !key.isEmpty else {
-            geminiNote = "Copy your Gemini key first, then tap again."
+            geminiNote = L.t("Copy your Gemini key first, then tap again.", "请先复制 Gemini 密钥，再点按一次。")
             return
         }
         do {
             try GeminiVault.write(key)
             geminiSaved = true
-            geminiNote = "Gemini key saved. It is only sent to Google."
+            geminiNote = L.t("Gemini key saved. It is only sent to Google.", "Gemini 密钥已保存，只会发送给 Google。")
         } catch {
-            geminiNote = (error as? GlideError)?.message ?? "Couldn't save that key."
+            geminiNote = (error as? GlideError)?.message ?? L.t("Couldn't save that key.", "无法保存该密钥。")
         }
     }
 }
@@ -558,7 +660,7 @@ private struct SettingsAssistant: View {
     @State private var clearing = false
     var body: some View {
         FlightSection(title: L.key("Assistant", "助手"),
-            footer: "Marked screenshots draw a faint coordinate grid and your last tap on the picture sent to the model only. Memory keeps short task summaries on this phone (never screenshots, keys or codes) so later calls remember your apps. Proactive watching checks big screen changes while idle — each check is a paid model request with a screenshot, at most six an hour.") {
+            footer: L.key("Marked screenshots draw a faint coordinate grid and your last tap on the picture sent to the model only. Memory keeps short task summaries on this phone (never screenshots, keys or codes) so later calls remember your apps. Proactive watching checks big screen changes while idle — each check is a paid model request with a screenshot, at most six an hour.", "标记截图只在发给模型的图片上画淡淡的坐标网格和你上次的点按位置。记忆在本机保存简短的任务摘要（绝不保存截图、密钥或验证码），让之后的通话记得你的应用。主动提醒在空闲时检查屏幕的大变化——每次检查都是一次带截图的付费模型请求，每小时最多六次。")) {
             Switch(title: L.key("Mark screenshots", "标记截图"), note: L.key("Grid and last tap, for the model only", "网格与上次点按，仅给模型看"),
                 icon: "grid", hue: .sky, on: $marks)
                 .accessibilityIdentifier("flight.mark")
@@ -661,8 +763,8 @@ private struct SettingsPrivacy: View {
     var body: some View {
         FlightSection(title: L.key("Account and privacy", "账号与隐私"),
             footer: brain.routed
-                ? "What your calls send and cost is under Your AI. SkyDive is an independent app."
-                : "Calls use your ChatGPT allowance. SkyDive is an independent app. Its experimental sign-in may appear as Codex.") {
+                ? L.key("What your calls send and cost is under Your AI. SkyDive is an independent app.", "通话发送什么、花多少钱，见你的 AI。SkyDive 是独立应用。")
+                : L.key("Calls use your ChatGPT allowance. SkyDive is an independent app. Its experimental sign-in may appear as Codex.", "通话使用你的 ChatGPT 额度。SkyDive 是独立应用，其实验性登录可能显示为 Codex。")) {
             if signedIn {
                 Button { leaving = true } label: {
                     FlightRow(title: L.key("Sign out of \(brain.account)", "退出 \(brain.account)"), icon: "rectangle.portrait.and.arrow.right", hue: .rose)

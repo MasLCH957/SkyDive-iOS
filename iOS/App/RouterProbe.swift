@@ -33,7 +33,7 @@ enum RouterProbe {
     private static let target = (column: 2, row: 1), columns = 3, rows = 4
 
     static func run(_ setup: RouterSetup) async -> Outcome {
-        guard let key = RouterVault.read(setup.provider) else { return .failed("Connect \(setup.provider.name) first.") }
+        guard let key = RouterVault.read(setup.provider) else { return .failed(L.t("Connect \(setup.provider.name) first.", "请先连接 \(setup.provider.name)。")) }
         guard let image = keypad().cgImage, let photo = ScreenPatch.photo(image, tall: setup.pictureSide) else { return .missed }
         let hands = setup.fitted, size = (Double(photo.width), Double(photo.height))
         var body = setup.body([["role": "user", "content": [
@@ -41,7 +41,7 @@ enum RouterProbe {
             ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + photo.data.base64EncodedString()]],
         ] as [[String: Any]]]], hands: hands, folds: false)
         body["stream"] = false
-        guard let chat = setup.provider.chatURL else { return .failed("That base URL isn’t a web address.") }
+        guard let chat = setup.provider.chatURL else { return .failed(L.t("That base URL isn’t a web address.", "该基础 URL 不是有效的网址。")) }
         var request = URLRequest(url: chat, timeoutInterval: 30)
         request.httpMethod = "POST"
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
@@ -51,13 +51,13 @@ enum RouterProbe {
         // So the time is the model's and not the first connection's.
         _ = await RouterCatalog.credit()
         let start = ContinuousClock.now
-        guard let (data, response) = try? await http.data(for: request) else { return .failed("No answer in time.") }
+        guard let (data, response) = try? await http.data(for: request) else { return .failed(L.t("No answer in time.", "未及时收到回复。")) }
         let spent = (ContinuousClock.now - start) / .seconds(1)
         let answer = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard status == 200, answer?["error"] == nil else {
             // The provider names the setting that didn't fit.
-            if let words = (answer?["error"] as? [String: Any])?["message"] as? String, !words.isEmpty { return .failed("\(setup.provider.name) says: " + words.prefix(200)) }
+            if let words = (answer?["error"] as? [String: Any])?["message"] as? String, !words.isEmpty { return .failed(L.t("\(setup.provider.name) says: ", "\(setup.provider.name) 说：") + words.prefix(200)) }
             return .failed(RouterCall.Refusal(status: status == 200 ? 500 : status, name: setup.provider.name).fault.message)
         }
         let message = (answer?["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any]

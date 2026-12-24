@@ -89,13 +89,13 @@ final class TestRun:@unchecked Sendable {
     }
     func pair(){
         guard !busy, !pairing else {return}
-        hit=false;fault=nil;pairing=true;title="Preparing";info="Allow Local Network if asked."
+        hit=false;fault=nil;pairing=true;title=L.t("Preparing", "准备中");info=L.t("Allow Local Network if asked.", "如有询问，请允许本地网络。")
         let request=SelfPair()
         pending=request
         events=[];mark("pair-started")
         request.onPublished={ [weak self] in
-            self?.title="Choose SkyDive"
-            self?.info="Open Settings → Privacy & Security → Developer Mode. Choose SkyDive, approve the pairing and come back. If Developer Mode isn’t there yet, wait 10 seconds and reopen Settings."
+            self?.title=L.t("Choose SkyDive", "选择 SkyDive")
+            self?.info=L.t("Open Settings → Privacy & Security → Developer Mode. Choose SkyDive, approve the pairing and come back. If Developer Mode isn’t there yet, wait 10 seconds and reopen Settings.", "打开设置 → 隐私与安全性 → 开发者模式，选择 SkyDive，批准配对后回来。如果还没有开发者模式，等 10 秒再重新打开设置。")
             self?.mark("advertised")
         }
         request.start { [weak self] result in
@@ -103,7 +103,7 @@ final class TestRun:@unchecked Sendable {
             self.pending=nil;self.pairing=false
             do {
                 try PairStore.save(result.get())
-                self.paired=true;self.repairSuggested=false;self.pairingRevision &+= 1; self.title="Paired";self.info=""
+                self.paired=true;self.repairSuggested=false;self.pairingRevision &+= 1; self.title=L.t("Paired", "已配对");self.info=""
                 self.mark("paired")
             } catch is CancellationError {
                 self.title="";self.info=""
@@ -130,7 +130,7 @@ final class TestRun:@unchecked Sendable {
             defer {busy=false}
             do {
                 try await tunnel.remove();try PairStore.clear()
-                paired=false;repairSuggested=false;hit=false;title="Pairing removed";info="Remove SkyDive in Developer Mode to revoke the iOS pairing too."
+                paired=false;repairSuggested=false;hit=false;title=L.t("Pairing removed", "配对已移除");info=L.t("Remove SkyDive in Developer Mode to revoke the iOS pairing too.", "在开发者模式中移除 SkyDive，以同时撤销 iOS 配对。")
                 mark("removed")
             } catch {fail((error as? FlightFault) ?? .vpnStop)}
         }
@@ -169,10 +169,10 @@ final class TestRun:@unchecked Sendable {
     }
     func test(){
         guard !busy,!pairing,paired,center() != nil else {
-            if !busy && !pairing {title="Show the target";info="Leave the blue target visible and try again."}
+            if !busy && !pairing {title=L.t("Show the target", "显示目标");info=L.t("Leave the blue target visible and try again.", "让蓝色目标保持可见，再重试。")}
             return
         }
-        busy=true;hit=false;touched=false;armed=false;fault=nil;title="Preparing";info="Stay in SkyDive."
+        busy=true;hit=false;touched=false;armed=false;fault=nil;title=L.t("Preparing", "准备中");info=L.t("Stay in SkyDive.", "请留在 SkyDive 中。")
         events=[]
         mark("test-requested")
         task=Task { [self] in
@@ -184,7 +184,7 @@ final class TestRun:@unchecked Sendable {
                 waitActive:{try await self.waitActive($0)},
                 say:{self.info=$0},
                 renewed:{self.tunnel=$0;self.run=$1}))
-            var result="Test stopped",detail="Keep SkyDive visible and try again."
+            var result=L.t("Test stopped", "测试已停止"),detail=L.t("Keep SkyDive visible and try again.", "让 SkyDive 保持可见，再重试。")
             var routeStarted=false,externalRoute=false,problem:FlightFault?
             do {
                 let pairing=try PairStore.read()
@@ -193,14 +193,14 @@ final class TestRun:@unchecked Sendable {
                 mark("route-active")
                 try await waitActive(4)
                 guard center() != nil else {throw FlightFault.panelOpen}
-                run=connector.driver;title="Connecting";info="Keep the phone upright."
+                run=connector.driver;title=L.t("Connecting", "连接中");info=L.t("Keep the phone upright.", "保持手机竖直。")
                 try await connector.open(pairing)
                 let connection=connector.driver
                 if let pose=await connection.readPose(),pose.folds {path.fact("Screens",pose.note)}
                 try Task.checkCancellation()
                 repairSuggested=false
                 mark("paired-service-ready")
-                title="Testing";info="Don’t touch the target."
+                title=L.t("Testing", "测试中");info=L.t("Don’t touch the target.", "不要触摸目标。")
                 try await Task.sleep(for:.milliseconds(450))
                 guard let point=center() else {throw FlightFault.panelOpen}
                 expected=point;issued=now;armed=true
@@ -221,19 +221,19 @@ final class TestRun:@unchecked Sendable {
                 guard center()==point else {throw FlightFault.panelOpen}
                 if receipt.verified(touched:touched,elapsed:now-issued) {
                     hit=true
-                    result="Touch verified";detail="One tap landed on the target."
+                    result=L.t("Touch verified", "触摸已验证");detail=L.t("One tap landed on the target.", "一次点按落在了目标上。")
                     mark("passed")
                 } else {
-                    result=touched ? "Touch detected":"No verified tap"
-                    if touched {detail="The button responded without a timely confirmation. No retry."}
-                    else if receipt == .accepted {detail="iOS accepted the tap, but the button didn’t receive it. Close anything covering the target and test again."}
+                    result=touched ? L.t("Touch detected", "检测到触摸"):L.t("No verified tap", "未验证到点按")
+                    if touched {detail=L.t("The button responded without a timely confirmation. No retry.", "按钮有响应，但没有及时确认。不会重试。")}
+                    else if receipt == .accepted {detail=L.t("iOS accepted the tap, but the button didn’t receive it. Close anything covering the target and test again.", "iOS 接受了点按，但按钮没有收到。关闭遮挡目标的内容，再测试一次。")}
                     else {
                         // The link works, so an unsent tap points at missing
                         // or half-started developer support.
                         let support=await connection.support()
                         path.mark("support-\(support)")
                         if support == .developerDisabled {problem = .developerMode}
-                        detail="Controls connected, but iOS didn’t confirm a tap. Go back and choose Check connection to finish setup."
+                        detail=L.t("Controls connected, but iOS didn’t confirm a tap. Go back and choose Check connection to finish setup.", "控制已连接，但 iOS 没有确认点按。返回并选择检查连接完成设置。")
                     }
                     mark("no-confirmation")
                 }
@@ -253,7 +253,7 @@ final class TestRun:@unchecked Sendable {
                 // external tunnel before claiming the local VPN is off.
                 var external=externalRoute || connector.route.shared
                 if !external {external=await LoopbackProbe.returns()}
-                title=result;info=detail+(routeStarted && !external ? " Local VPN off.":"")
+                title=result;info=detail+(routeStarted && !external ? L.t(" Local VPN off.", " 本地 VPN 已关闭。"):"")
             }
             path.close()
             busy=false;task=nil

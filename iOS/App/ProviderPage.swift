@@ -12,8 +12,8 @@ struct ProviderPage: View {
     @State private var testing = false
 
     var body: some View {
-        ChoicePage(title: "API provider") {
-            FlightSection(title: "Saved", footer: "The model must support image input and tool calls.", inset: 18) {
+        ChoicePage(title: L.key("API provider", "API 提供商")) {
+            FlightSection(title: L.key("Saved", "已保存"), footer: L.key("The model must support image input and tool calls.", "模型必须支持图片输入和工具调用。"), inset: 18) {
                 ForEach(setup.providers) { provider in
                     Button { pick(provider) } label: {
                         FlightRow(title: "\(provider.name)",
@@ -28,7 +28,7 @@ struct ProviderPage: View {
                     .buttonStyle(RowButton()).accessibilityIdentifier("ai.provider.\(provider.id)")
                 }
             }
-            FlightSection(title: "Add a preset", inset: 18) {
+            FlightSection(title: L.key("Add a preset", "添加预设"), inset: 18) {
                 ForEach(APIProvider.presets.filter { preset in !setup.providers.contains { $0.id == preset.id } }) { preset in
                     Button { pick(preset) } label: {
                         FlightRow(title: "\(preset.name)", note: "\(preset.baseURL)", icon: "plus.circle.fill", hue: .mint)
@@ -36,30 +36,30 @@ struct ProviderPage: View {
                     .buttonStyle(RowButton())
                 }
                 Button { pick(.custom()) } label: {
-                    FlightRow(title: "Custom", note: "Any OpenAI-compatible base URL", icon: "plus.circle.fill", hue: .lilac)
+                    FlightRow(title: L.key("Custom", "自定义"), note: L.key("Any OpenAI-compatible base URL", "任意 OpenAI 兼容基础 URL"), icon: "plus.circle.fill", hue: .lilac)
                 }
                 .buttonStyle(RowButton()).accessibilityIdentifier("ai.provider.custom")
             }
-            FlightSection(title: "Endpoint", footer: "Base URL may end in /v1 or not. Model is the exact name your provider uses.", inset: 18) {
-                field("Name", text: $draft.name)
-                field("Base URL", text: $draft.baseURL)
-                field("Model", text: $draft.model)
+            FlightSection(title: L.key("Endpoint", "端点"), footer: L.key("Base URL may end in /v1 or not. Model is the exact name your provider uses.", "基础 URL 可以以 /v1 结尾，也可以不。模型填提供商使用的确切名称。"), inset: 18) {
+                field(L.key("Name", "名称"), text: $draft.name)
+                field(L.key("Base URL", "基础 URL"), text: $draft.baseURL)
+                field(L.key("Model", "模型"), text: $draft.model)
             }
-            FlightSection(footer: "Copy your API key first, then paste it here. It is stored in this phone’s Keychain.", inset: 18) {
+            FlightSection(footer: L.key("Copy your API key first, then paste it here. It is stored in this phone’s Keychain.", "先复制 API 密钥，再粘贴到这里。密钥保存在这台手机的钥匙串中。"), inset: 18) {
                 Button { paste() } label: {
-                    FlightRow(title: "Paste API key",
-                              note: RouterVault.saved(draft) ? "A key is saved for \(draft.name)" : "No key saved yet",
+                    FlightRow(title: L.key("Paste API key", "粘贴 API 密钥"),
+                              note: RouterVault.saved(draft) ? L.key("A key is saved for \(draft.name)", "已为 \(draft.name) 保存密钥") : L.key("No key saved yet", "尚未保存密钥"),
                               icon: "key.fill", hue: .rose)
                 }
                 .buttonStyle(RowButton()).accessibilityIdentifier("ai.provider.key")
                 Button { test() } label: {
-                    FlightRow(title: testing ? "Testing…" : "Test connection",
-                              note: "Checks the key against \(draft.name)", icon: "antenna.radiowaves.left.and.right", hue: .sky)
+                    FlightRow(title: testing ? L.key("Testing…", "测试中…") : L.key("Test connection", "测试连接"),
+                              note: L.key("Checks the key against \(draft.name)", "向 \(draft.name) 验证密钥"), icon: "antenna.radiowaves.left.and.right", hue: .sky)
                 }
                 .buttonStyle(RowButton()).disabled(testing).accessibilityIdentifier("ai.provider.test")
                 if setup.providers.count > 1, setup.providers.contains(where: { $0.id == draft.id }) {
                     Button(role: .destructive) { remove() } label: {
-                        FlightRow(title: "Remove \(draft.name)", icon: "trash.fill", hue: .rose)
+                        FlightRow(title: L.key("Remove \(draft.name)", "移除 \(draft.name)"), icon: "trash.fill", hue: .rose)
                     }
                     .buttonStyle(RowButton())
                 }
@@ -69,7 +69,7 @@ struct ProviderPage: View {
                     .foregroundStyle(good ? FlightPalette.sea : FlightPalette.ink)
                     .padding(.horizontal, 16).accessibilityIdentifier("ai.provider.note")
             }
-            Button("Save & use \(draft.name)") { save() }
+            Button(L.t("Save & use \(draft.name)", "保存并使用 \(draft.name)")) { save() }
                 .buttonStyle(FlightButton()).disabled(!draft.ready)
                 .accessibilityIdentifier("ai.provider.save")
         }
@@ -91,34 +91,34 @@ struct ProviderPage: View {
         var next = setup
         next.provider = draft
         setup = next
-        note = "\(draft.name) is now in use."
+        note = L.t("\(draft.name) is now in use.", "现已使用 \(draft.name)。")
         good = true
     }
     private func paste() {
         guard let key = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines),
               !key.isEmpty, !key.contains(where: { $0.isWhitespace }) else {
-            note = "Copy your API key first, then tap Paste."
+            note = L.t("Copy your API key first, then tap Paste.", "请先复制 API 密钥，再点按粘贴。")
             good = false
             return
         }
         save()
         do {
             try RouterVault.write(key, for: draft)
-            note = "Key saved for \(draft.name)."
+            note = L.t("Key saved for \(draft.name).", "已为 \(draft.name) 保存密钥。")
             good = true
         } catch {
-            note = (error as? GlideError)?.message ?? "Couldn’t save the key."
+            note = (error as? GlideError)?.message ?? L.t("Couldn’t save the key.", "无法保存密钥。")
             good = false
         }
     }
     private func test() {
         guard draft.ready else {
-            note = "Fill in the base URL and model first."
+            note = L.t("Fill in the base URL and model first.", "请先填写基础 URL 和模型。")
             good = false
             return
         }
         guard let key = RouterVault.read(draft) else {
-            note = "Paste a key for \(draft.name) first."
+            note = L.t("Paste a key for \(draft.name) first.", "请先为 \(draft.name) 粘贴密钥。")
             good = false
             return
         }
@@ -128,10 +128,10 @@ struct ProviderPage: View {
         Task {
             do {
                 let ok = try await RouterCatalog.accepts(key, provider: target)
-                note = ok ? "\(target.name) accepted the key." : "\(target.name) didn’t accept that key."
+                note = ok ? L.t("\(target.name) accepted the key.", "\(target.name) 已接受该密钥。") : L.t("\(target.name) didn’t accept that key.", "\(target.name) 未接受该密钥。")
                 good = ok
             } catch {
-                note = "Couldn’t reach \(target.name). Check the base URL and your connection."
+                note = L.t("Couldn’t reach \(target.name). Check the base URL and your connection.", "无法连接 \(target.name)，请检查基础 URL 和网络连接。")
                 good = false
             }
             testing = false
@@ -144,7 +144,7 @@ struct ProviderPage: View {
         if next.provider.id == draft.id, let first = next.providers.first { next.provider = first }
         setup = next
         draft = next.provider
-        note = "Removed."
+        note = L.t("Removed.", "已移除。")
         good = true
     }
 }

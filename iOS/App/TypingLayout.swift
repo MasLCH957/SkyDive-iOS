@@ -9,7 +9,7 @@ struct TypingLayout: Decodable, Identifiable, Sendable {
 
     static let preference = "flight.keyboardLayout"
     static let defaultID = "en-t-k0-osx"
-    static let screen = Self(id: "screen", name: "On-screen keyboard", keys: [:])
+    static var screen: Self { Self(id: "screen", name: L.t("On-screen keyboard", "屏幕键盘"), keys: [:]) }
     static let layouts: [Self] = {
         guard let file = Bundle.main.url(forResource: "KeyboardLayouts", withExtension: "json"),
               let data = try? Data(contentsOf: file),

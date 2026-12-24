@@ -196,13 +196,20 @@ final class FlightDriver:@unchecked Sendable {
         return await serial { [self] in
             guard !stopped,let d=link.device,ProcessInfo.processInfo.systemUptime<before else {return .changed}
             let p:UnsafeMutablePointer<CChar>?
-            switch input {
+            // A drag off the bottom edge would leave the app; start above it.
+            switch input.staying {
             case .open:
                 guard let app else {return .changed}
                 p=rr_device_activate(d,app)
             case let .tap(x,y):
                 let at=spot(CGPoint(x:x,y:y))
                 p=rr_device_tap(d,at.x,at.y)
+            case let .hold(x,y,t):
+                // A swipe that goes nowhere: the finger stays down, then lifts.
+                let at=spot(CGPoint(x:x,y:y))
+                let seconds:Double=min(max(t,0.5),5)
+                let milliseconds:UInt32=UInt32(seconds*1000)
+                p=rr_device_swipe(d,at.x,at.y,at.x,at.y,milliseconds)
             case let .drag(x,y,a,b,t):
                 let from=spot(CGPoint(x:x,y:y)),to=spot(CGPoint(x:a,y:b))
                 p=rr_device_swipe(d,from.x,from.y,to.x,to.y,UInt32(t*1000))

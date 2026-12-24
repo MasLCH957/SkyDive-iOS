@@ -26,8 +26,8 @@ enum SupportStep: Equatable {
     var title: String? {
         switch self {
         case .idle: return nil
-        case .offer: return "Set up iPhone controls"
-        default: return "Preparing"
+        case .offer: return L.t("Set up iPhone controls", "设置 iPhone 控制")
+        default: return L.t("Preparing", "准备中")
         }
     }
 }

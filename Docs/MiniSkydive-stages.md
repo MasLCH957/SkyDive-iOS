@@ -75,3 +75,20 @@ Live), reusing the existing Gesture/perform channel for tool calls.
   `alternateIconName`; failures surface an alert. Previews load the
   compiled icon files from the bundle when present, SF Symbol
   otherwise. Not yet device-verified.
+
+## 2026-12-24 本地化补全 / SenseVoice 优化 / 上游移植 / 竞品优化
+
+### 已实现
+- 本地化补全：Help、Your AI/Provider/Router/Advanced、故障目录 177 条、设置长文案、FlightLive/Model 状态、错误、VoiceEngine、About、ActionButton、SenseVoice/Gemini 动态提示全部双语。未译：StartAction Siri 短语（需 .strings）、模型面向文本、诊断报告固定词、DEBUG 页、品牌名。
+- SenseVoice：能量 VAD 优化（自适应噪声底分位数+EMA、双阈值迟滞、60ms 开段确认、300ms 预缓冲、750ms hangover、最小段长）；下载 Range 断点续传（暂停保留、失败续传、校验不变，设置页暂停/继续/删除）。
+- 上游 PallavAg/mobile-dive 761c0b7（build31）移植第一批：press_and_hold 长按、滚动 stroke/staying/全屏翻页、stay-in-app 文案层、即时口令守卫。JuanQuenga 无更新；MiniSkydive 本地落后于 08f0667（浅克隆未更新）。
+- 竞品优化已实现：Gemini Live 上下文压缩+会话恢复+goAway 重连+setup 队列；Barge-in 软暂停（Router+Gemini）；反思调用瘦身（flight.reflectSlim 默认开）。
+- 启动图 LaunchMark 换 Sky 天空渐变图标（固定，不随 alternate icon 切换），LaunchInk 背景协调。
+
+### 待做清单（竞品/上游，含理由）
+- 上游第二批：回前台 App（Names.rs flight_bring_back + goBack 按 pid）、RecoveryTunnel 事件就绪。需重编 Rust+真机验证。
+- 上游第三批：控制中心按钮+Live Activity+后台启动。先验证免费侧载下扩展/Keychain 组签名可行性，再立项；ControlVPN 默认应关（LocalDevVPN/LeafShare 共存）。
+- 安全：敏感 App 代码闸门（默认关、名单可编辑）+ takeover 人工接管工具（AutoGLM/Operator 做法）。
+- 可靠性：zoom 二次看图工具、本地 OCR 文本锚点（Vision，零费用）、A-B-A-B 循环检测、动作前后状态差异喂模型、中文 App 别名表、固定任务回归集+本地延迟/成功率遥测。
+- 成本：历史滞回压缩（KV-cache 友好）、用量账本/预算上限、快慢模型分工（默认关）。明确不做小模型预路由（Atlas 实测更慢更贵）。
+- 交互：回复历史、录制保留策略、供应商隐私标注、计划预览（默认关）。

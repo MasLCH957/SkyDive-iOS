@@ -204,13 +204,13 @@ final class SessionRecorder: @unchecked Sendable {
             writer.finishWriting {
                 guard writer.status == .completed else {
                     try? FileManager.default.removeItem(at: file)
-                    report("The recording couldn’t be saved.")
+                    report(L.t("The recording couldn’t be saved.", "录制无法保存。"))
                     return
                 }
                 PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
                     guard status == .authorized || status == .limited else {
                         try? FileManager.default.removeItem(at: file)
-                        report("Recording not saved. Allow Photos access in Settings to keep recordings.")
+                        report(L.t("Recording not saved. Allow Photos access in Settings to keep recordings.", "录制未保存。在设置中允许照片访问，才能保留录制。"))
                         return
                     }
                     PHPhotoLibrary.shared().performChanges({
@@ -219,10 +219,10 @@ final class SessionRecorder: @unchecked Sendable {
                         try? FileManager.default.removeItem(at: file)
                         if saved {
                             report(wasCapped
-                                ? "Recording saved to Photos (stopped at the size limit)."
-                                : "Recording saved to Photos.")
+                                ? L.t("Recording saved to Photos (stopped at the size limit).", "录制已保存到照片（达到大小上限而停止）。")
+                                : L.t("Recording saved to Photos.", "录制已保存到照片。"))
                         } else {
-                            report("The recording couldn’t be saved to Photos.")
+                            report(L.t("The recording couldn’t be saved to Photos.", "录制无法保存到照片。"))
                         }
                     }
                 }

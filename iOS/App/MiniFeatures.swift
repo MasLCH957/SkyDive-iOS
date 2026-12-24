@@ -15,6 +15,14 @@ enum MarkChoice {
     static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
 }
 
+/// Slow reflection sends only a short verifier system line, the goal and the
+/// newest picture, instead of the whole history and manual. On by default;
+/// set the key to false to go back to the full-history reflection.
+enum ReflectChoice {
+    static let key = "flight.reflectSlim"
+    static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+}
+
 /// Watch for big screen changes while idle and let the model decide whether
 /// to speak up. Off by default: each check is a paid model request.
 enum ProactiveChoice {

@@ -137,7 +137,8 @@ enum MiniBrain {
         for extra in ["请", "帮我", "麻烦"] where plain.hasPrefix(extra) { plain.removeFirst(extra.count) }
         for extra in ["吧", "啊", "呢", "呀", "哦", "一下"] where plain.hasSuffix(extra) { plain.removeLast(extra.count) }
         switch plain {
-        case "回桌面", "回到桌面", "返回桌面", "去桌面", "主屏幕", "回到主屏幕": return .home
+        // No bare "主屏幕" either: a place named in an answer is not an order.
+        case "回桌面", "回到桌面", "返回桌面", "去桌面", "回到主屏幕": return .home
         case "返回", "后退", "上一页", "返回上一页": return .drag(0.004, 0.5, 0.72, 0.5, 0.2)
         case "往下滑", "向下滑", "下滑", "往下翻", "下一页": return .drag(0.5, 0.72, 0.5, 0.28, 0.16)
         case "往上滑", "向上滑", "上滑", "往上翻": return .drag(0.5, 0.28, 0.5, 0.72, 0.16)

@@ -170,7 +170,7 @@ struct FlightDisclosure: DisclosureGroupStyle {
                 }
             }
             .buttonStyle(RowButton())
-            .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
+            .accessibilityValue(configuration.isExpanded ? L.t("Expanded", "已展开") : L.t("Collapsed", "已折叠"))
             if configuration.isExpanded {
                 configuration.content.font(.callout).foregroundStyle(FlightPalette.detail).lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)

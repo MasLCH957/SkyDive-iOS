@@ -18,7 +18,7 @@ import AVFAudio
         if pausedCall {
             voice.stop()
             ask=nil;desk.withdraw()
-            status="Paused. Sharing stays on; SkyDive is not listening or acting."
+            status=L.t("Paused. Sharing stays on; SkyDive is not listening or acting.", "已暂停。共享保持开启，SkyDive 不再聆听或操作。")
             link?.mark("paused")
         } else {
             askedAt=now
@@ -129,7 +129,7 @@ import AVFAudio
     }
     /// The phone locked. iOS closes its controls and the screen with it.
     func locked(){
-        finish(phase == .live ? .session("Your iPhone locked, so the call ended. Start again when you’re ready."):nil,code:"locked")
+        finish(phase == .live ? .session(L.t("Your iPhone locked, so the call ended. Start again when you’re ready.", "你的 iPhone 锁定了，通话已结束。准备好后再重新开始。")):nil,code:"locked")
     }
 
     // MARK: Answering Skydive
@@ -182,30 +182,30 @@ import AVFAudio
             defer {signingIn=false;signedIn=connected;auth=nil}
             do {
                 if brain.routed && GeminiChoice.engine == .gemini {
-                    if !GeminiVault.saved {throw GlideError.account("Add your Gemini key in Settings, under Voice.")}
+                    if !GeminiVault.saved {throw GlideError.account(L.t("Add your Gemini key in Settings, under Voice.", "请在设置 → 语音中添加 Gemini 密钥。"))}
                 } else if brain.routed {try await account.routerLogin()}
                 else {try await account.browserLogin()}
             }
             catch is CancellationError {Brain.chosen=before;brain=before}
-            catch { explain(.account((error as? GlideError)?.message ?? "Couldn’t sign in. Check your internet connection and try again.",at:brain.account)) }
+            catch { explain(.account((error as? GlideError)?.message ?? L.t("Couldn’t sign in. Check your internet connection and try again.", "无法登录，请检查网络连接后重试。"),at:brain.account)) }
         }
     }
     func cancelSignIn(){auth?.cancel()}
     /// Saves an API key its owner copied and switches to it. Says what was wrong otherwise.
     func connect(key:String) async -> String? {
         do {
-            guard try await RouterCatalog.accepts(key,provider:RouterSetup.saved.provider) else {return "\(RouterSetup.saved.provider.name) didn’t accept that key."}
-            guard phase == .idle,!signingIn else {return "Finish the call first."}
+            guard try await RouterCatalog.accepts(key,provider:RouterSetup.saved.provider) else {return L.t("\(RouterSetup.saved.provider.name) didn’t accept that key.", "\(RouterSetup.saved.provider.name) 未接受该密钥。")}
+            guard phase == .idle,!signingIn else {return L.t("Finish the call first.", "请先结束通话。")}
             try RouterVault.write(key)
         }
-        catch {return (error as? GlideError)?.message ?? "Couldn’t reach \(RouterSetup.saved.provider.name). Check the base URL and your connection."}
+        catch {return (error as? GlideError)?.message ?? L.t("Couldn’t reach \(RouterSetup.saved.provider.name). Check the base URL and your connection.", "无法连接 \(RouterSetup.saved.provider.name)，请检查基础 URL 和网络连接。")}
         use(.mix);signedIn=connected;dismissError()
         return nil
     }
     func signOut(){
         guard !signingIn,phase == .idle else {return}
         do {if brain.routed {try RouterVault.clear()} else {try account.logout()};signedIn=false;lastAnswer=nil;dismissError()}
-        catch {explain(.account("Unlock your phone and try again."))}
+        catch {explain(.account(L.t("Unlock your phone and try again.", "解锁手机后重试。")))}
     }
 
     private func explain(_ problem:FlightFault?,path:FlightPath?=nil) {
@@ -261,7 +261,7 @@ import AVFAudio
         if test {readyForLogin=false}
         supportStep = prepare ? .checking : .idle
         path.mark(prepare ? "prepare" : (test ? "check":"start"))
-        phase = .waking;status="Starting the local connection…";fault=nil;lastAnswer=nil
+        phase = .waking;status=L.t("Starting the local connection…", "正在启动本地连接…");fault=nil;lastAnswer=nil
         retiredReads.removeAll();recoveryCount=0
         pending=false;taps=0;events=0;switches=0;frames=0;rejected=0;latencies=[];activeSeconds=0
         ask=nil;stranger=nil;stuck=false;spoken=0;rejoins=0;lastApp=nil;pausedCall=false
@@ -348,15 +348,15 @@ import AVFAudio
         try check(id)
         needsPairing=false
         audit("connected")
-        status="Checking controls…"
+        status=L.t("Checking controls…", "正在检查控制…")
         guard try await verifySupport(id,data:data,connector:connector,path:path,files:files,afterInstall:afterInstall) else {return}
         try await verifyFront(id,control:connector.driver,path:path)
         if restoreData {
             path.mark("waiting-on")
-            status="Controls connected. Now turn Airplane Mode off, or Cellular Data back on, and return here."
+            status=L.t("Controls connected. Now turn Airplane Mode off, or Cellular Data back on, and return here.", "控制已连接。现在关闭飞行模式，或重新打开蜂窝数据，然后回到这里。")
             try await waitPath(id,path:path,online:true)
             restoreData=false
-            status="Verifying the connection…"
+            status=L.t("Verifying the connection…", "正在验证连接…")
             try await waitActive(id,limit:6)
             guard connector.route.connected else {path.mark("route-down");throw FlightFault.vpnLost}
             try await verifyFront(id,control:connector.driver,path:path)
@@ -369,10 +369,10 @@ import AVFAudio
     private func leaveCellular(_ id:UUID,path:FlightPath) async throws {
         path.mark("waiting-off")
         restoreData=true
-        status="iOS can’t open controls on cellular alone. Turn on Airplane Mode in Control Center, then close Control Center. You’ll turn it off again in a moment."
+        status=L.t("iOS can’t open controls on cellular alone. Turn on Airplane Mode in Control Center, then close Control Center. You’ll turn it off again in a moment.", "纯蜂窝网络下 iOS 无法开启控制。请在控制中心打开飞行模式，再关闭控制中心。稍后你会再关掉它。")
         try await waitPath(id,path:path,online:false)
         restoreData=path.kind != .wifi
-        status="Checking iPhone controls…"
+        status=L.t("Checking iPhone controls…", "正在检查 iPhone 控制…")
         path.mark("retry-after-change")
     }
 
@@ -543,7 +543,7 @@ import AVFAudio
         if let problem=e as? FlightAssets.Problem {return problem.fault.traced("\(problem) · \(FlightAssets.source)")}
         if let glide=e as? GlideError {return glide.account ? .account(glide.message,at:brain.account) : .service(glide.message,by:brain.routed ? brain.account : "Skydive")}
         let code=e as NSError
-        return .service("Couldn’t reach \(brain.routed ? brain.account : "OpenAI").",by:brain.routed ? brain.account : "Skydive").traced("\(code.domain) \(code.code)")
+        return .service(L.t("Couldn’t reach \(brain.routed ? brain.account : "OpenAI").", "无法连接 \(brain.routed ? brain.account : "OpenAI")。"),by:brain.routed ? brain.account : "Skydive").traced("\(code.domain) \(code.code)")
     }
     private func check(_ id:UUID)throws {
         try Task.checkCancellation()
@@ -571,7 +571,7 @@ import AVFAudio
         }
         screen.onReady={ [weak self,weak service,weak screen] in
             guard let self,self.ticket==id,let service,let screen else {return}
-            self.phase = .connecting;self.status="Tap outside the sharing panel to continue."
+            self.phase = .connecting;self.status=L.t("Tap outside the sharing panel to continue.", "点按共享面板外继续。")
             self.voice.prepare()
             self.audit("sharing")
             self.call=Task{
@@ -583,7 +583,7 @@ import AVFAudio
                     await self.followFold(id,driver:control)
                     guard self.app.applicationState == .active else {throw CancellationError()}
                     path.mark("pre-service")
-                    self.status="Keep SkyDive open."
+                    self.status=L.t("Keep SkyDive open.", "请保持 SkyDive 打开。")
                     self.audit("connecting")
                     try await service.connect(account:self.account,capture:screen,earlier:nil)
                 } catch is CancellationError {if self.ticket==id {self.stop()}}
@@ -611,7 +611,7 @@ import AVFAudio
             switch event {
             case .failed:break
             case .success:self.notices.recovered()
-            case .review:self.notices.issue("Skydive skipped a step it isn’t allowed to take. Tell it what to do instead.")
+            case .review:self.notices.issue(L.t("Skydive skipped a step it isn’t allowed to take. Tell it what to do instead.", "Skydive 跳过了一个不允许执行的步骤。告诉它改怎么做。"))
             }
         }
         service.onFrame={ [weak self] in if self?.ticket==id {self?.frames+=1} }
@@ -622,7 +622,8 @@ import AVFAudio
         service.onAsk={ [weak self] request in
             guard let self,self.ticket==id,self.phase == .live else {return false}
             self.ask=request
-            self.speak("Is this OK? "+request.text)
+            let okPrefix: String = (SpeechLanguage.current == .mandarin || SpeechLanguage.current == .cantonese) ? "这样可以吗？" : "Is this OK? "
+            self.speak(okPrefix+request.text)
             if self.app.applicationState != .active,await !self.desk.show(request) {await self.comeForward()}
             return self.ticket==id
         }
@@ -885,7 +886,7 @@ import AVFAudio
     private func finish(_ reason:FlightFault?,code:String){
         guard phase != .idle && phase != .stopping else {return}
         if !checking {
-            let message = code=="quiet" ? "The call ended after 2 minutes without a request." : reason?.message
+            let message = code=="quiet" ? L.t("The call ended after 2 minutes without a request.", "2 分钟没有新请求，通话已结束。") : reason?.message
             notices.finish(message)
         }
         voice.finish()
@@ -903,7 +904,7 @@ import AVFAudio
         let oldDriver=driver,route=tunnel,screen=capture
         let next=follow,test=checking,install=preparing
         follow=nil
-        status=next==nil ? "":"Trying again…"
+        status=next==nil ? "":L.t("Trying again…", "正在重试…")
         ask=nil;desk.withdraw()
         oldDriver?.stop()
         retiredReads.merge(oldDriver?.readFailures ?? [:],uniquingKeysWith:+)

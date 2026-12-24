@@ -226,8 +226,8 @@ import UIKit
         self.expired = expired
         Self.current = self
         waiting = true
-        let request = BGContinuedProcessingTaskRequest(identifier: Self.identifier, title: "Pair with SkyDive",
-            subtitle: "Settings › Privacy & Security › Developer Mode")
+        let request = BGContinuedProcessingTaskRequest(identifier: Self.identifier, title: L.t("Pair with SkyDive", "与 SkyDive 配对"),
+            subtitle: L.t("Settings › Privacy & Security › Developer Mode", "设置 › 隐私与安全性 › 开发者模式"))
         request.strategy = .fail
         // If iOS declines, the short background allowance still applies and its
         // own expiration ends the attempt.
@@ -264,7 +264,7 @@ import UIKit
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.identifier)
             return
         }
-        if paired { task.updateTitle("Paired", subtitle: "Return to SkyDive") }
+        if paired { task.updateTitle(L.t("Paired", "已配对"), subtitle: L.t("Return to SkyDive", "返回 SkyDive")) }
         task.progress.completedUnitCount = task.progress.totalUnitCount
         task.setTaskCompleted(success: paired)
         self.task = nil

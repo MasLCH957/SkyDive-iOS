@@ -61,7 +61,7 @@ struct RouterSetup: Codable, Equatable, Sendable {
     enum Ears: String, Codable, CaseIterable, Identifiable, Sendable {
         case scribe3 = "elevenlabs/scribe-v3-live", scribe2 = "elevenlabs/scribe-v2-realtime"
         var id: String { rawValue }
-        var name: String { "iOS speech recognition" }
+        var name: String { L.t("iOS speech recognition", "iOS 语音识别") }
         /// v3 also says how likely it is that the owner has finished.
         var foresees: Bool { self == .scribe3 }
     }
@@ -226,7 +226,7 @@ enum RouterCatalog {
         (try await about(key, provider: provider).1 as? HTTPURLResponse)?.statusCode == 200
     }
     private static func about(_ key: String, provider: APIProvider) async throws -> (Data, URLResponse) {
-        guard let url = provider.checkURL else { throw GlideError.account("That base URL isn’t a web address.") }
+        guard let url = provider.checkURL else { throw GlideError.account(L.t("That base URL isn’t a web address.", "该基础 URL 不是有效的网址。")) }
         var request = URLRequest(url: url, timeoutInterval: 10)
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         return try await URLSession(configuration: .ephemeral).data(for: request)

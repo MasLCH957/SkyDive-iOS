@@ -100,7 +100,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         let diagnostic = Self.streamDiagnostic(error as NSError, domain: SCStreamErrorDomain,
                                                userStopped: SCStreamError.userStopped.rawValue)
-        finish(diagnostic == nil ? nil : "Screen sharing ended. Start again when you're ready.",
+        finish(diagnostic == nil ? nil : L.t("Screen sharing ended. Start again when you're ready.", "屏幕共享已结束。准备好后再重新开始。"),
                diagnostic: diagnostic)
     }
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -123,7 +123,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                     recorder?.audio(data, at: now)
                 }
             } catch {
-                finish("The microphone format changed. Check the input and try again.")
+                finish(L.t("The microphone format changed. Check the input and try again.", "麦克风格式已变化，请检查输入后重试。"))
             }
         case .screen:
             receiveFrame(sample)
@@ -156,7 +156,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
         } else {
             guard CVPixelBufferGetHeight(pixels) > CVPixelBufferGetWidth(pixels),
                   orientation == nil || orientation == CGImagePropertyOrientation.up.rawValue else {
-                finish("Turn your iPhone upright, then start again.")
+                finish(L.t("Turn your iPhone upright, then start again.", "把 iPhone 竖直，再重新开始。"))
                 return
             }
         }
@@ -235,7 +235,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
         }
         guard let output = renderer.createCGImage(scaled, from: scaled.extent.integral,
                                                    format: .RGBA8, colorSpace: space) else {
-            finish("Couldn’t read the screen. Stop sharing and try again.")
+            finish(L.t("Couldn’t read the screen. Stop sharing and try again.", "无法读取屏幕。停止共享后重试。"))
             return
         }
         let change = lock.withLock { () -> (@Sendable () -> Void)? in
@@ -308,14 +308,14 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
             guard let self, stage == .permission else { return }
             guard granted else {
                 let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "SkyDive"
-                end("Allow Microphone in Settings → Apps → \(name).")
+                end(L.t("Allow Microphone in Settings → Apps → \(name).", "在设置 → App → \(name) 中允许麦克风。"))
                 return
             }
             guard UIApplication.shared.applicationState != .background else {
-                end("Return to the app to start sharing.")
+                end(L.t("Return to the app to start sharing.", "回到应用开始共享。"))
                 return
             }
-            guard picker.isAvailable else { end("End any other screen sharing session and try again."); return }
+            guard picker.isAvailable else { end(L.t("End any other screen sharing session and try again.", "结束其他屏幕共享会话后重试。")); return }
             stage = .picker
             picker.add(self)
             observing = true
@@ -333,14 +333,14 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
         }
     }
     nonisolated func contentSharingPickerStartDidFailWithError(_ error: Error) {
-        Task { @MainActor [weak self] in self?.end("Couldn’t open screen sharing. Please try again.") }
+        Task { @MainActor [weak self] in self?.end(L.t("Couldn’t open screen sharing. Please try again.", "无法打开屏幕共享，请重试。")) }
     }
     nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter,
                                           for stream: SCStream?) {
         Task { @MainActor [weak self] in
             guard let self, observing, stage != .ended else { return }
-            guard filter.style == .display else { end("Choose Share Entire Screen to control other apps."); return }
-            guard filter.isMicrophoneEnabled else { end("Turn on Microphone in the sharing panel and try again."); return }
+            guard filter.style == .display else { end(L.t("Choose Share Entire Screen to control other apps.", "选择共享整个屏幕，才能控制其他应用。")); return }
+            guard filter.isMicrophoneEnabled else { end(L.t("Turn on Microphone in the sharing panel and try again.", "在共享面板中打开麦克风后重试。")); return }
             guard stage == .picker else { return }
             stage = .starting
             await start(filter)
@@ -366,7 +366,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                 // Which screen this describes isn't certain, and the other one
                 // may light up later. Take whole frames and find it in them.
             } else if points.width > 0, points.height > 0 {
-                guard points.height > points.width else { end("Turn your iPhone upright and try again."); return }
+                guard points.height > points.width else { end(L.t("Turn your iPhone upright and try again.", "把 iPhone 竖直后重试。")); return }
                 let scale = min(max(1, CGFloat(filter.pointPixelScale)), 1536 / points.height)
                 config.width = max(2, Int((points.width * scale / 2).rounded()) * 2)
                 config.height = max(2, Int((points.height * scale / 2).rounded()) * 2)
@@ -405,7 +405,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                     // Folding switches one screen off and the other on.
                     let gap: TimeInterval = pose?.folds == true ? 6 : 2
                     if (stage == .starting && now - start > 12) || now - (unavailableSince ?? now) > gap {
-                        end("Screen sharing paused. Return to the app and try again.")
+                        end(L.t("Screen sharing paused. Return to the app and try again.", "屏幕共享已暂停。回到应用后重试。"))
                         return
                     }
                     if stage == .live {
@@ -425,11 +425,11 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                         case .fine: break
                         case .reclaim: Self.reclaim()
                         case .lost:
-                            end("Another app kept the microphone, so the call ended. Start again when it’s free.")
+                            end(L.t("Another app kept the microphone, so the call ended. Start again when it’s free.", "另一个应用占用了麦克风，通话已结束。等它空闲后再重新开始。"))
                             return
                         }
                     } else if now - max(start, lastAudioAt) > 6 {
-                        end("No microphone audio. Close other screen viewers and try again.")
+                        end(L.t("No microphone audio. Close other screen viewers and try again.", "没有麦克风声音。关闭其他屏幕查看应用后重试。"))
                         return
                     }
                 }
@@ -445,7 +445,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                 try await Task.sleep(for: .milliseconds(40))
             }
         } catch {
-            if stage != .ended { end("Couldn’t start sharing. Check your microphone and try again.") }
+            if stage != .ended { end(L.t("Couldn’t start sharing. Check your microphone and try again.", "无法开始共享。检查麦克风后重试。")) }
         }
     }
 
@@ -463,7 +463,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
         })
         notices.append(center.addObserver(forName: UIApplication.protectedDataWillBecomeUnavailableNotification,
                                            object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.end("Your iPhone locked, so the call ended. Start again when you’re ready.") }
+            Task { @MainActor in self?.end(L.t("Your iPhone locked, so the call ended. Start again when you’re ready.", "你的 iPhone 锁定了，通话已结束。准备好后再重新开始。")) }
         })
     }
 
@@ -527,7 +527,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     init(pose: ScreenPose? = nil, pcm: @escaping (Data) -> Void) { super.init() }
     func follow(_ pose: ScreenPose) {}
     func watch(_ change: @escaping @Sendable () -> Void) {}
-    func present() { onEnd?("Use a physical iPhone to share the screen and microphone.") }
+    func present() { onEnd?(L.t("Use a physical iPhone to share the screen and microphone.", "请使用真机 iPhone 共享屏幕和麦克风。")) }
     func stop() async { onReady = nil; onEnd = nil }
 }
 #endif
