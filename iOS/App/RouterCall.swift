@@ -446,7 +446,7 @@ import Speech
         body.removeValue(forKey: "tool_choice")
         body["stream"] = false
         body["max_tokens"] = 512
-        guard let chat = setup.provider.chatURL else { return nil }
+        guard let chat = setup.provider.chatURL else { throw GlideError.account("The API base URL is not valid. Check it in Settings.") }
         var request = URLRequest(url: chat, timeoutInterval: 20)
         request.httpMethod = "POST"
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
@@ -606,7 +606,7 @@ import Speech
     /// With `watch`, a screen that moves on ends this with `Moved`, so a new
     /// picture can go out at once instead of an answer to an old one.
     private func ask(_ messages: [[String: Any]], watch: Bool) throws -> AsyncThrowingStream<Piece, Error> {
-        guard let chat = setup.provider.chatURL else { return nil }
+        guard let chat = setup.provider.chatURL else { throw GlideError.account("The API base URL is not valid. Check it in Settings.") }
         var request = URLRequest(url: chat, timeoutInterval: 20)
         request.httpMethod = "POST"
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
