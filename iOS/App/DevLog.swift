@@ -34,7 +34,7 @@ enum DevLog {
             "memory=\(SessionMemory.enabled)",
             "sensitiveGate=\(UserDefaults.standard.bool(forKey: "flight.sensitiveGate"))",
             "bringBack=\(BringBack.enabled())",
-            "version=\(Bundle.main.version)",
+            "version=\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))",
         ].joined(separator: " ")
     }
 
