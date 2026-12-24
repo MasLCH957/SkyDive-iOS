@@ -67,6 +67,12 @@ import Speech
     private var firsts = [Double](), paces = [Double](), answers = 0, requests = 0
     /// An app its owner named while still talking.
     private var ahead: (app: String, done: Task<Bool, Never>)?
+    /// Where the last tap landed (0-1000), marked on the next picture.
+    private var lastTap: (x: Double, y: Double)?
+    /// The last thing told to the owner, for the session summary.
+    private var lastTold = ""
+    /// Proactive watching: last check, and checks in the last hour.
+    private var proactiveAt = 0.0, proactiveTimes = [Double]()
 
     // MARK: Line
 
@@ -290,6 +296,7 @@ import Speech
         defer {
             // A request the owner talked over is closed, so it isn't taken up again.
             if kept, !finished { history.append(["role": "assistant", "content": "I stopped there, because the owner said something new."]) }
+            if finished, !ignored { SessionMemory.add(task: words, result: lastTold) }
         }
         func keep() { if !kept { kept = true; history.append(request) } }
         var talked = false
@@ -460,6 +467,7 @@ import Speech
         return MiniBrain.parseDecision(content)
     }
     private func tell(_ words: String) {
+        lastTold = words
         line.said(words, question: words.hasSuffix("?"))
         if SpeechChoice.aloud {
             let said = Self.words(words)
@@ -490,6 +498,7 @@ import Speech
             timings.append("tap \(step.arguments)")
             #endif
             if let why = outdated(x, y, first: first) { counters["moved", default: 0] += 1; return outcome(false, why) }
+            lastTap = (x, y)
             moved = now
             return await deliver([.tap(x, y)]) ? outcome(true) : outcome(false, "The tap didn't arrive.")
         case .taps(let points):
@@ -498,6 +507,7 @@ import Speech
                     counters["moved", default: 0] += 1
                     return outcome(false, index == 0 ? why : "Only the first \(index) taps were done. " + why)
                 }
+                lastTap = (point.x, point.y)
                 moved = now
                 guard await deliver([.tap(point.x, point.y)]) else { return outcome(false, "Only the first \(index) taps arrived.") }
             }
@@ -559,7 +569,58 @@ import Speech
         // The screen arrives, even while nobody asks for anything.
         onFrame?()
         // iOS draws a pulsing dot while the screen is shared, so a new frame alone says nothing.
-        if ScreenPatch.differs(before, next) { changedAt = at; seen = next }
+        if ScreenPatch.differs(before, next) {
+            changedAt = at; seen = next
+            watch(changed: ScreenPatch.changedCells(before, next))
+        }
+    }
+    /// Proactive watching (MiniSkydive's proactive_screen_change): while
+    /// idle, a big screen change earns one model judgement on whether it is
+    /// worth speaking up. Strictly rationed — five-minute cooldown, at most
+    /// six checks an hour — and off unless the owner turned it on, because
+    /// every check is a paid request with a screenshot.
+    private func watch(changed cells: Int) {
+        guard ProactiveChoice.enabled, active, work == nil, cells > 400,
+              now - proactiveAt > 300, now - busyAt > 15 else { return }
+        proactiveTimes = proactiveTimes.filter { now - $0 < 3600 }
+        guard proactiveTimes.count < 6 else { return }
+        proactiveAt = now
+        proactiveTimes.append(now)
+        Task { [weak self] in await self?.proactive() }
+    }
+    private func proactive() async {
+        // Let the new screen settle; a passing animation is not news.
+        await settle(since: changedAt, least: 0.6, most: 2.5)
+        guard active, work == nil, let picture = await picture() else { return }
+        let prompt = """
+        [MODE: PROACTIVE]
+        The screen just changed a lot while the owner was not asking for anything. Look at the screenshot: is there something the owner would clearly want pointed out right now — an incoming call, an alert or dialog needing a decision, a finished download or timer, an error? Ordinary browsing, typing, scrolling, video and the owner's own taps are NOT worth interrupting for.
+        Return a SINGLE valid JSON object ONLY: {"remind": true/false, "text": "one short sentence in the owner's language, only if remind is true"}
+        """
+        var body = setup.body(history + [["role": "user", "content": prompt], picture],
+                              hands: hands, folds: capture?.pose?.folds == true)
+        body.removeValue(forKey: "tools")
+        body.removeValue(forKey: "tool_choice")
+        body["stream"] = false
+        body["max_tokens"] = 256
+        guard let chat = setup.provider.chatURL else { return }
+        var request = URLRequest(url: chat, timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let (data, response) = try? await http.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let content = ((answer["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String,
+              let open = content.firstIndex(of: "{"), let close = content.lastIndex(of: "}"), open < close,
+              let verdict = (try? JSONSerialization.jsonObject(with: Data(content[open...close].utf8))) as? [String: Any],
+              verdict["remind"] as? Bool == true,
+              let text = (verdict["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !text.isEmpty, active, work == nil
+        else { return }
+        counters["proactive", default: 0] += 1
+        tell(String(text.prefix(200)))
     }
     private func settle(since: Double, least: Double, most: Double, rest: Double = 0.12) async {
         while active, !Task.isCancelled {
@@ -584,11 +645,15 @@ import Speech
     private func picture(after step: Double? = nil) async -> [String: Any]? {
         guard let capture, let image = capture.latestFrame, ScreenFrame.hasContrast(image) else { return nil }
         let view = view, side = setup.pictureSide
-        guard let photo = await Task.detached(priority: .userInitiated, operation: { ScreenPatch.photo(image, tall: side) }).value else { return nil }
+        let mark = MarkChoice.enabled, tap = lastTap
+        guard let photo = await Task.detached(priority: .userInitiated, operation: {
+            ScreenPatch.photo(image, tall: side, mark: mark, lastTap: tap)
+        }).value else { return nil }
         shown = (image, view, (Double(photo.width), Double(photo.height)))
         counters["pictures", default: 0] += 1
         return ["role": "user", "content": [
             ["type": "text", "text": (hands.pixels ? "The screen now, \(photo.width) by \(photo.height) pixels" : "The screen now")
+                + (mark ? ". Faint red grid lines mark every 100 of 0-1000 across and down, labelled at the edges; a red crosshair, if present, is where your last tap landed. The marks are not part of the screen" : "")
                 + (step.map { changedAt < $0 } == true ? ". Nothing on it changed since your last step, so it may still be loading:" : ":")],
             ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + photo.data.base64EncodedString()]],
         ] as [[String: Any]]]

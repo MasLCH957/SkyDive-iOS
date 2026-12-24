@@ -15,6 +15,7 @@ struct LiveView: View {
     @State private var afterSheet: SettingsStep?
     @State private var showTest = false
     @AppStorage("flight.completedSetup") private var completedSetup = false
+    @AppStorage(RecordChoice.key) private var records = false
     @State private var pendingCheck = false
     @State private var draft = ""
     /// Whole spins of the cloud, one for each tap.
@@ -97,6 +98,7 @@ struct LiveView: View {
                     .scrollBounceBehavior(.basedOnSize)
                     .defaultScrollAnchor(.center, for: .alignment)
                     VStack(spacing: 14) {
+                        recordButton
                         action
                         if !typeSize.isAccessibilitySize { disclosure }
                     }
@@ -390,6 +392,29 @@ struct LiveView: View {
         }
         .background(.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(FlightPalette.ink.opacity(0.1), lineWidth: 1))
+    }
+
+    /// The recording switch, where Start talking is. Same state as the
+    /// Settings switch; flipping it mid-session starts or stops the
+    /// recording right away (Capture follows the switch).
+    private var recordButton: some View {
+        Button { records.toggle() } label: {
+            HStack(spacing: 7) {
+                Circle().fill(records ? Color.red : FlightPalette.detail.opacity(0.45))
+                    .frame(width: 9, height: 9)
+                Text(records ? "Recording on" : "Record")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(records ? Color.red : FlightPalette.detail)
+            .padding(.vertical, 8).padding(.horizontal, 16)
+            .background(.white.opacity(0.85), in: Capsule())
+            .overlay(Capsule().stroke(records ? Color.red.opacity(0.5) : FlightPalette.ink.opacity(0.12), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(records ? "Recording on. Tap to turn off" : "Record while sharing. Tap to turn on")
+        .accessibilityIdentifier("flight.record.toggle")
+        .sensoryFeedback(.impact(weight: .light), trigger: records)
     }
 
     @ViewBuilder private var action: some View {

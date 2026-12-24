@@ -58,6 +58,7 @@ struct SettingsPage: View {
             }
             SettingsVoice()
             SettingsRecording()
+            SettingsAssistant()
             FlightSection {
                 KeyboardChoice()
                 DisclosureGroup { Text(ActionButton.steps) } label: {
@@ -232,6 +233,53 @@ private struct SettingsRecording: View {
                 icon: "record.circle", hue: .rose, on: $records)
                 .accessibilityIdentifier("flight.record")
         }
+    }
+}
+
+/// MiniSkydive pieces: marked screenshots, session memory, proactive
+/// watching. Each has its own switch; only proactive costs anything.
+private struct SettingsAssistant: View {
+    @AppStorage(MarkChoice.key) private var marks = true
+    @AppStorage(SessionMemory.switchKey) private var remembers = true
+    @AppStorage(ProactiveChoice.key) private var proactive = false
+    @State private var entries = SessionMemory.entries
+    @State private var clearing = false
+    var body: some View {
+        FlightSection(title: "Assistant",
+            footer: "Marked screenshots draw a faint coordinate grid and your last tap on the picture sent to the model only. Memory keeps short task summaries on this phone (never screenshots, keys or codes) so later calls remember your apps. Proactive watching checks big screen changes while idle — each check is a paid model request with a screenshot, at most six an hour.") {
+            Switch(title: "Mark screenshots", note: "Grid and last tap, for the model only",
+                icon: "grid", hue: .sky, on: $marks)
+                .accessibilityIdentifier("flight.mark")
+            Switch(title: "Remember sessions", note: "Short summaries, kept on this phone",
+                icon: "brain", hue: .lilac, on: $remembers)
+                .accessibilityIdentifier("flight.memory")
+            if remembers && !entries.isEmpty {
+                DisclosureGroup {
+                    ForEach(entries.reversed()) { entry in
+                        Text(verbatim: entry.text).font(.footnote)
+                            .foregroundStyle(FlightPalette.detail)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 2)
+                    }
+                    Button("Clear memory", role: .destructive) { clearing = true }
+                        .font(.footnote.weight(.semibold))
+                        .accessibilityIdentifier("flight.memory.clear")
+                } label: {
+                    FlightRow(title: "Saved summaries", note: "\(entries.count) kept, newest first", icon: "list.bullet", hue: .lilac)
+                }
+                .disclosureGroupStyle(FlightDisclosure())
+            }
+            Switch(title: "Proactive watching", note: "Speak up about calls and alerts. Costs per check",
+                icon: "eye", hue: .mint, on: $proactive)
+                .accessibilityIdentifier("flight.proactive")
+        }
+        .confirmationDialog("Clear saved summaries?", isPresented: $clearing, titleVisibility: .visible) {
+            Button("Clear memory", role: .destructive) {
+                SessionMemory.clear()
+                entries = []
+            }
+        }
+        .onAppear { entries = SessionMemory.entries }
     }
 }
 

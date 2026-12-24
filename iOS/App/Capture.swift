@@ -15,7 +15,10 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     let videoQueue = DispatchQueue(label: "dive.display", qos: .userInitiated)
     let audioQueue = DispatchQueue(label: "dive.voice", qos: .userInteractive)
     private let audio = CaptureAudio()
-    private let recorder: SessionRecorder?
+    private var tape: SessionRecorder?
+    private var recorder: SessionRecorder? { lock.withLock { tape } }
+    /// Start or stop recording mid-session, following the owner's switch.
+    func setRecorder(_ next: SessionRecorder?) { lock.withLock { tape = next } }
     private let fail: (String?, String?) -> Void
     private let lock = NSLock()
     private var sink: ((Data) -> Void)?
@@ -47,7 +50,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
 
     init(pose: ScreenPose?, recorder: SessionRecorder? = nil, pcm: @escaping (Data) -> Void, fail: @escaping (String?, String?) -> Void) {
         shown = pose
-        self.recorder = recorder
+        self.tape = recorder
         sink = pcm
         self.fail = fail
         super.init()
@@ -406,6 +409,18 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                         return
                     }
                     if stage == .live {
+                        // The record switch works mid-session too: turning
+                        // it on starts a recording now, off saves it now.
+                        if RecordChoice.enabled, recorder == nil {
+                            let tape = SessionRecorder()
+                            recorder = tape
+                            media?.setRecorder(tape)
+                        } else if !RecordChoice.enabled, let tape = recorder {
+                            recorder = nil
+                            media?.setRecorder(nil)
+                            let report = onRecording
+                            tape.finish { line in Task { @MainActor in report?(line) } }
+                        }
                         switch microphone.step(at: now, lastAudio: lastAudioAt) {
                         case .fine: break
                         case .reclaim: Self.reclaim()
