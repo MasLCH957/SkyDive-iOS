@@ -269,21 +269,41 @@ private struct SettingsAppIcon: View {
 
     private struct Choice: Identifiable {
         let id: String
+        /// actool registers alternates under their appiconset names,
+        /// so this is "AppIconWave" etc., not a short alias. nil is
+        /// the primary icon.
         let alternateName: String?
-        let iconSet: String
+        /// Ordinary imageset for the picker preview: appiconsets are
+        /// compiled into Assets.car and UIImage(named:) cannot load
+        /// them, which left Wave/Iridescent as blue placeholders.
+        let preview: String
         let title: String
         let note: String
     }
 
+    /// Builds before 2026-12-24 registered broken short aliases
+    /// ("Wave"/"Iridescent"/"Sky") in a hand-written CFBundleIcons;
+    /// iOS may still report one as the current alternate. Map them
+    /// to the real names for the checkmark, while choose() still
+    /// compares raw values so re-tapping repairs the Home Screen.
+    private var normalizedCurrent: String? {
+        switch current {
+        case "Wave": return "AppIconWave"
+        case "Iridescent": return "AppIconIridescent"
+        case "Sky", "AppIconSky": return nil
+        default: return current
+        }
+    }
+
     private var choices: [Choice] {
         [
-            Choice(id: "sky", alternateName: nil, iconSet: "AppIcon",
+            Choice(id: "sky", alternateName: nil, preview: "IconPreviewSky",
                    title: L.t("Sky (default)", "Sky 天空渐变（默认）"),
                    note: L.t("Sky-blue gradient background", "浅蓝天空渐变背景")),
-            Choice(id: "wave", alternateName: "Wave", iconSet: "AppIconWave",
+            Choice(id: "wave", alternateName: "AppIconWave", preview: "IconPreviewWave",
                    title: L.t("Wave", "Wave 声波环"),
                    note: L.t("Sound-wave rings around the cloud", "云朵外加声波环")),
-            Choice(id: "iridescent", alternateName: "Iridescent", iconSet: "AppIconIridescent",
+            Choice(id: "iridescent", alternateName: "AppIconIridescent", preview: "IconPreviewIridescent",
                    title: L.t("Iridescent", "Iridescent 虹彩星光"),
                    note: L.t("Cyan-to-violet sheen with a sparkle", "青紫虹彩加小星光")),
         ]
@@ -313,10 +333,10 @@ private struct SettingsAppIcon: View {
     }
 
     private func row(_ choice: Choice) -> some View {
-        let selected: Bool = current == choice.alternateName
+        let selected: Bool = normalizedCurrent == choice.alternateName
         return Button { choose(choice) } label: {
             HStack(spacing: 14) {
-                preview(choice.iconSet)
+                preview(choice.preview)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: choice.title).font(.body.weight(.medium))
                     Text(verbatim: choice.note).font(.footnote)
@@ -336,11 +356,11 @@ private struct SettingsAppIcon: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// Real artwork when actool left it as loose files in the bundle
-    /// (AppIconWave@2x.png and friends); SF Symbol placeholder otherwise.
+    /// Real artwork from the IconPreview* imagesets; SF Symbol
+    /// placeholder only if an asset goes missing.
     @ViewBuilder
-    private func preview(_ iconSet: String) -> some View {
-        if let image = Self.bundledIcon(iconSet) {
+    private func preview(_ previewName: String) -> some View {
+        if let image = UIImage(named: previewName) {
             Image(uiImage: image).resizable().scaledToFill()
                 .frame(width: 44, height: 44)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -351,17 +371,6 @@ private struct SettingsAppIcon: View {
                 .frame(width: 44, height: 44)
                 .accessibilityHidden(true)
         }
-    }
-
-    private static func bundledIcon(_ iconSet: String) -> UIImage? {
-        if let named = UIImage(named: iconSet) { return named }
-        let files = (try? FileManager.default.contentsOfDirectory(
-            atPath: Bundle.main.bundlePath)) ?? []
-        let match = files.filter { $0.hasPrefix(iconSet) && $0.hasSuffix(".png") }
-            .sorted().last
-        guard let match else { return nil }
-        let path = Bundle.main.bundlePath + "/" + match
-        return UIImage(contentsOfFile: path)
     }
 
     private func choose(_ choice: Choice) {

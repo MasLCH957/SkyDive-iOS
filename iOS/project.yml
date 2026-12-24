@@ -57,25 +57,15 @@ targets:
       path: Info.plist
       properties:
         CFBundleDisplayName: SkyDive
-        # Alternate app icons (Settings → App Icon). Keys are the names
-        # passed to UIApplication.setAlternateIconName; files are the
-        # appiconset names actool compiles. Default (nil) is AppIcon,
-        # the Sky design; AppIconSky is the same artwork kept as an
-        # alternate so the primary can change later without a rename.
-        CFBundleIcons:
-          CFBundlePrimaryIcon:
-            CFBundleIconFiles: [AppIcon]
-            UIPrerenderedIcon: false
-          CFBundleAlternateIcons:
-            Wave:
-              CFBundleIconFiles: [AppIconWave]
-              UIPrerenderedIcon: false
-            Iridescent:
-              CFBundleIconFiles: [AppIconIridescent]
-              UIPrerenderedIcon: false
-            Sky:
-              CFBundleIconFiles: [AppIconSky]
-              UIPrerenderedIcon: false
+        # No manual CFBundleIcons here: actool generates it from
+        # ASSETCATALOG_COMPILER_APPICON_NAME /
+        # _ALTERNATE_APPICON_NAMES above, with alternate keys equal to
+        # the appiconset names (AppIconWave / AppIconIridescent /
+        # AppIconSky) and CFBundleIconName pointing into Assets.car.
+        # A hand-written CFBundleAlternateIcons entry whose
+        # CFBundleIconFiles names a loose PNG that actool never emits
+        # makes iOS accept the switch but show the placeholder grid
+        # icon on the Home Screen (seen on device 2026-12-24).
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         UIUserInterfaceStyle: Light

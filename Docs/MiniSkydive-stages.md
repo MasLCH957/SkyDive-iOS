@@ -68,13 +68,21 @@ Live), reusing the existing Gesture/perform channel for tool calls.
   (`AppIconWave`), Iridescent sheen with sparkle
   (`AppIconIridescent`). `AppIconSky` (same Sky artwork) is also
   registered as an alternate in `iOS/project.yml`
-  (`ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` +
-  `CFBundleIcons/CFBundleAlternateIcons`: Wave/Iridescent/Sky).
-- Switching uses `UIApplication.setAlternateIconName`; iOS shows its
-  own confirmation alert. Current selection reads
-  `alternateIconName`; failures surface an alert. Previews load the
-  compiled icon files from the bundle when present, SF Symbol
-  otherwise. Not yet device-verified.
+  (`ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` only; actool
+  generates `CFBundleIcons` with keys `AppIconWave` /
+  `AppIconIridescent` / `AppIconSky`).
+- Switching uses `UIApplication.setAlternateIconName` with those
+  appiconset names; iOS shows its own confirmation alert. Current
+  selection reads `alternateIconName` (legacy short aliases from
+  pre-2026-12-24 builds are normalized for the checkmark);
+  failures surface an alert. Previews use ordinary
+  `IconPreviewSky/Wave/Iridescent` imagesets, because appiconsets
+  compile into Assets.car and `UIImage(named:)` cannot load them.
+- Device check 2026-12-24 found the original hand-written
+  `CFBundleIcons` (keys Wave/Iridescent/Sky pointing at loose PNGs
+  actool never emits) made the Home Screen show the placeholder
+  grid and previews show blue placeholders; fixed as above,
+  awaiting device re-verification.
 
 ## 2026-12-24 本地化补全 / SenseVoice 优化 / 上游移植 / 竞品优化
 
