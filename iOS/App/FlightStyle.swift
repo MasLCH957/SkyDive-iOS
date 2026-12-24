@@ -167,8 +167,7 @@ struct FlightCloud: View {
             // Idle: a slow, small breath. Working (moving, not live): a
             // steadier pulse. Listening: the voice itself drives the swell.
             let breath: Double = still ? 0 : sin(sample.elapsed * (moving && !live ? 3.6 : 1.4))
-            var power: Double = reduced && live ? level : sample.amplitude
-            if moving && !live && !still { power = max(power, 0.30 + 0.18 * breath) }
+            let power: Double = powerValue(amplitude: sample.amplitude, breath: breath, still: still)
             GeometryReader { geo in
                 let side: CGFloat = min(geo.size.width, geo.size.height)
                 let swell: CGFloat = swellScale(power: power, breath: breath)
@@ -193,6 +192,12 @@ struct FlightCloud: View {
         .accessibilityLabel("Microphone level")
         .accessibilityValue(levelText)
         .accessibilityHidden(!live)
+    }
+
+    private func powerValue(amplitude: Double, breath: Double, still: Bool) -> Double {
+        var value: Double = reduced && live ? level : amplitude
+        if moving && !live && !still { value = max(value, 0.30 + 0.18 * breath) }
+        return value
     }
 
     private func swellScale(power: Double, breath: Double) -> CGFloat {
