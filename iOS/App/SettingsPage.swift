@@ -57,6 +57,7 @@ struct SettingsPage: View {
                     action: AppSettings.notifications)
             }
             SettingsVoice()
+            SettingsRecording()
             FlightSection {
                 KeyboardChoice()
                 DisclosureGroup { Text(ActionButton.steps) } label: {
@@ -216,6 +217,20 @@ private struct SettingsVoice: View {
             if speaks {
                 Switch(title: "Listen while speaking", note: "Talk over the answers any time", icon: "ear.fill", hue: .rose, on: $listens)
             }
+        }
+    }
+}
+
+/// Record the shared screen inside SkyDive, since iOS system recording
+/// stops when sharing starts.
+private struct SettingsRecording: View {
+    @AppStorage(RecordChoice.key) private var records = false
+    var body: some View {
+        FlightSection(title: "Recording",
+            footer: "Records only while you share your screen, with your voice, and saves the video to Photos when sharing ends. Up to 30 minutes.") {
+            Switch(title: "Record while sharing", note: "Save each session to Photos",
+                icon: "record.circle", hue: .rose, on: $records)
+                .accessibilityIdentifier("flight.record")
         }
     }
 }

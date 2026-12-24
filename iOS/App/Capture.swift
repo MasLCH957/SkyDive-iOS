@@ -15,6 +15,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     let videoQueue = DispatchQueue(label: "dive.display", qos: .userInitiated)
     let audioQueue = DispatchQueue(label: "dive.voice", qos: .userInteractive)
     private let audio = CaptureAudio()
+    private let recorder: SessionRecorder?
     private let fail: (String?, String?) -> Void
     private let lock = NSLock()
     private var sink: ((Data) -> Void)?
@@ -44,8 +45,9 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     private let renderer = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false])
     private let space = CGColorSpace(name: CGColorSpace.sRGB)!
 
-    init(pose: ScreenPose?, pcm: @escaping (Data) -> Void, fail: @escaping (String?, String?) -> Void) {
+    init(pose: ScreenPose?, recorder: SessionRecorder? = nil, pcm: @escaping (Data) -> Void, fail: @escaping (String?, String?) -> Void) {
         shown = pose
+        self.recorder = recorder
         sink = pcm
         self.fail = fail
         super.init()
@@ -115,6 +117,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                         return sink
                     }
                     destination?(data)
+                    recorder?.audio(data, at: now)
                 }
             } catch {
                 finish("The microphone format changed. Check the input and try again.")
@@ -238,6 +241,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
             videoAt = when
             return changed
         }
+        recorder?.frame(output, at: when)
         change?()
     }
 }
@@ -247,6 +251,8 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
 @MainActor final class PhoneCapture: NSObject, SCContentSharingPickerObserver {
     var onReady: (() -> Void)?
     var onEnd: ((String?) -> Void)?
+    /// One line about the saved recording, when recording was on.
+    var onRecording: ((String) -> Void)?
     var latestFrame: CGImage? { media?.latestFrame }
     var lastFrameAt: TimeInterval { media?.lastFrameAt ?? 0 }
     var lastAudioAt: TimeInterval { media?.lastAudioAt ?? 0 }
@@ -263,6 +269,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     private let picker = SCContentSharingPicker.shared
     private var observing = false
     private var media: PhoneMedia?
+    private var recorder: SessionRecorder?
     private var capture: SCStream?
     private var notices = [NSObjectProtocol]()
     private var watchdog: Task<Void, Never>?
@@ -361,7 +368,9 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                 config.width = max(2, Int((points.width * scale / 2).rounded()) * 2)
                 config.height = max(2, Int((points.height * scale / 2).rounded()) * 2)
             }
-            let output = PhoneMedia(pose: pose, pcm: pcm) { [weak self] message, diagnostic in
+            let tape = RecordChoice.enabled ? SessionRecorder() : nil
+            recorder = tape
+            let output = PhoneMedia(pose: pose, recorder: tape, pcm: pcm) { [weak self] message, diagnostic in
                 Task { @MainActor in
                     guard let self, self.stage != .ended else { return }
                     self.streamError = diagnostic
@@ -456,6 +465,11 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
         onEnd = nil
         onReady = nil
         lastFrame = media?.note
+        if let recorder {
+            let report = onRecording
+            recorder.finish { line in Task { @MainActor in report?(line) } }
+            self.recorder = nil
+        }
         media?.invalidate()
         media = nil
         watchdog?.cancel()
@@ -487,6 +501,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
 @MainActor final class PhoneCapture: NSObject {
     var onReady: (() -> Void)?
     var onEnd: ((String?) -> Void)?
+    var onRecording: ((String) -> Void)?
     let latestFrame: CGImage? = nil
     let lastFrameAt: TimeInterval = 0
     let lastAudioAt: TimeInterval = 0

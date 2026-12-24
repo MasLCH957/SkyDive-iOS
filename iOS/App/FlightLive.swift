@@ -538,6 +538,7 @@ import AVFAudio
         sound.use(service.voice)
         let screen=PhoneCapture(pose:driver?.pose.flatMap{$0.folds ? $0:nil}){data in sound.push(data)}
         session=service;capture=screen;phase = .sharing;status=""
+        screen.onRecording={ [weak self] line in self?.status=line }
         screen.onEnd={ [weak self] failure in
             guard let self,self.ticket==id else {return}
             self.finish(failure.map{.session($0)},code:failure==nil ? "share-ended":"capture-error")

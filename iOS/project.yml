@@ -56,6 +56,7 @@ targets:
         NSCameraUsageDescription: "The WebRTC library supports camera video. SkyDive shares only your screen and microphone during a session and does not request camera access."
         NSMicrophoneUsageDescription: Your voice is recognized by iOS and the shared screen goes to DeepSeek during your session.
         NSSpeechRecognitionUsageDescription: SkyDive uses iOS speech recognition to hear your commands.
+        NSPhotoLibraryAddUsageDescription: SkyDive saves session recordings to Photos when you turn on Record while sharing.
         UIBackgroundModes: [audio, screen-capture]
         NSBonjourServices: ["_remotepairing-pairable-host._tcp", "_remotepairing._tcp"]
         BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).pairing.*"]
@@ -66,6 +67,7 @@ targets:
       - sdk: NetworkExtension.framework
       - sdk: Speech.framework
       - sdk: AVFoundation.framework
+      - sdk: Photos.framework
       - framework: WebRTC.xcframework
         embed: true
         codeSign: true
