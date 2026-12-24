@@ -86,9 +86,6 @@ struct SettingsPage: View {
             FlightSection(title: "About", footer: "Maintained by Mas (MasLCH957). Fork of PallavAg/mobile-dive with MiniSkydive brain pieces (MiG-NJU/MiniSkydive, Apache-2.0). Interface adapted from JuanQuenga/skydive-ios (Apache-2.0).") {
                 Outside(title: "GitHub", note: "MasLCH957/SkyDive-iOS", icon: "chevron.left.forwardslash.chevron.right", hue: .sky,
                     link: URL(string: "https://github.com/MasLCH957/SkyDive-iOS")!)
-                Outside(title: "Upstream", note: "PallavAg/mobile-dive", icon: "chevron.left.forwardslash.chevron.right", hue: .sky,
-                    link: URL(string: "https://github.com/PallavAg/mobile-dive")!)
-                Outside(title: "X", note: "@pallavmac", icon: "at", hue: .lilac, link: URL(string: "https://x.com/pallavmac")!)
             }
             Text("SkyDive \(Bundle.main.version)").font(.footnote).foregroundStyle(FlightPalette.detail)
                 .frame(maxWidth: .infinity).textSelection(.enabled)
@@ -291,8 +288,6 @@ private struct SettingsPrivacy: View {
             footer: brain.routed
                 ? "What your calls send and cost is under Your AI. SkyDive is an independent app."
                 : "Calls use your ChatGPT allowance. SkyDive is an independent app. Its experimental sign-in may appear as Codex.") {
-            Outside(title: "Privacy", note: "What is shared, and with whom", icon: "hand.raised.fill", hue: .lilac,
-                link: URL(string: "https://mobile-dive.web.app/privacy")!)
             if signedIn {
                 Button { leaving = true } label: {
                     FlightRow(title: "Sign out of \(brain.account)", icon: "rectangle.portrait.and.arrow.right", hue: .rose)

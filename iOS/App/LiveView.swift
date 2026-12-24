@@ -85,7 +85,6 @@ struct LiveView: View {
                             completedSetup = true
                         }, test: { showTest = true }, router: { sheet = .router })
                 } else {
-                    if settled { MakerLinks().padding(.top, 12) }
                     ScrollView {
                         VStack(spacing: 0) {
                             orb
@@ -488,66 +487,5 @@ struct LiveView: View {
         case .forget: setup.forget()
         case nil: break
         }
-    }
-}
-
-/// Two equal links across the top. On a wide screen they stop growing.
-private struct MakerLinks: View {
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { links }
-            VStack(spacing: 8) { links }
-        }
-        .frame(maxWidth: 420).padding(.horizontal, 18)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-    }
-    @ViewBuilder private var links: some View {
-        MakerLink(page: URL(string: "https://x.com/pallavmac")!, fill: .black, ink: .white, id: "x") {
-            Text("Follow me on")
-            XMark().fill(style: FillStyle(eoFill: true)).frame(width: 15, height: 15)
-        }
-        .accessibilityLabel("Follow me on X")
-        MakerLink(page: URL(string: "https://buymeacoffee.com/pallavag")!, fill: Color(red: 1, green: 0.867, blue: 0), id: "coffee") {
-            Image(systemName: "cup.and.saucer.fill").font(.footnote.weight(.semibold))
-            Text("Buy me a coffee")
-        }
-        .accessibilityLabel("Buy me a coffee")
-    }
-}
-
-private struct MakerLink<Words: View>: View {
-    let page: URL
-    let fill: Color
-    var ink = FlightPalette.ink
-    let id: String
-    @ViewBuilder let words: Words
-    var body: some View {
-        Link(destination: page) {
-            HStack(spacing: 7) { words }
-                .font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
-                .foregroundStyle(ink)
-                .padding(.horizontal, 10).frame(maxWidth: .infinity, minHeight: 46)
-                .background(fill, in: Capsule()).contentShape(Capsule())
-        }
-        .accessibilityIdentifier("flight." + id)
-    }
-}
-
-/// X's logo, which isn't among Apple's symbols.
-private struct XMark: Shape {
-    func path(in rect: CGRect) -> Path {
-        func part(_ points: [(Double, Double)]) -> Path {
-            Path { p in
-                p.addLines(points.map { CGPoint(x: $0.0, y: $0.1) })
-                p.closeSubpath()
-            }
-        }
-        var mark = part([(18.244, 2.25), (21.552, 2.25), (14.325, 10.51), (22.827, 21.75), (16.17, 21.75), (10.956, 14.933),
-                         (4.99, 21.75), (1.68, 21.75), (9.41, 12.915), (1.254, 2.25), (8.08, 2.25), (12.793, 8.481)])
-        mark.addPath(part([(17.083, 19.77), (18.916, 19.77), (7.084, 4.126), (5.117, 4.126)]))
-        let size = 21.6
-        return mark.applying(CGAffineTransform(translationX: -1.24, y: -1.2)
-            .concatenating(CGAffineTransform(scaleX: rect.width / size, y: rect.height / size))
-            .concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY)))
     }
 }
