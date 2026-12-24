@@ -308,6 +308,9 @@ enum MiniBrain {
     static func isStopPhrase(_ words: String) -> Bool {
         stopPhrases.contains(normalized(words))
     }
+    static func isResumePhrase(_ words: String) -> Bool {
+        ["继续", "继续吧", "接着", "接着来", "恢复", "resume", "continue", "goon"].contains(normalized(words))
+    }
     private static let stopPhrases: Set<String> = [
         "停", "停下", "停一下", "停下来", "暂停", "停止", "停止操作", "停止运行",
         "别动", "不要动", "别乱动", "别点了", "别操作了", "别执行了",

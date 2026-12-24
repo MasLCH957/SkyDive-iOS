@@ -40,6 +40,14 @@ Read this file before changing build, signing, pairing, or agent behavior. It re
 - LocalDevVPN is the local control channel; the IPA contains no tunnel extension.
 - Never commit an API key or paste it into issues, logs, or documentation.
 
+
+## 2026-12-24 evening regression fix / 晚间回归修复
+
+- Device test of build28 (Bundle ID `com.maslch.skydive`): typed "打开微信" failed, voice opened WeChat but did not send a message, calculator opened but did not compute; recording saved flipped. Icon switching, provider model list and language switching verified OK. SenseVoice offline voice opened Calculator from Home; typed input and in-app voice still failed.
+- Root cause found by bisect vs the 2026-12-24 ~11:30 build: barge-in soft pause froze deliveries and returned failure, and echo filtering never matched Chinese (no spaces, one token), so TTS/ambient partials froze multi-step tasks after opening an app. Screenshot marks/OCR anchors and slim reflection also defaulted on.
+- Fix in this commit (pending device verification): deliver waits out the soft pause instead of failing, navigation gestures are exempt, typed tasks ignore microphone partials, Chinese echo tokens are per-character; marks/OCR/slim-reflection default off (fresh keys so stored values do not keep them on); recorder flip removed; voice stop/resume syncs the in-app Pause/Resume button; developer console added (tap version in Settings five times) with task log, switch states and copy-all, no API keys logged.
+- Pending device verification: typed open WeChat, voice send message, calculator 10+10, recording orientation, voice stop then continue (voice and button), SenseVoice in-app, return-to-foreground.
+
 ## Next steps 下一步
 
 1. Record the latest `main` build number/result and on-device test (install method, pairing, LocalDevVPN, Pair / Check, permissions, exact Chinese voice tasks tested, including failures).

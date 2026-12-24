@@ -126,10 +126,9 @@ final class SessionRecorder: @unchecked Sendable {
         ) else { return }
         context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 1))
         context.fill(CGRect(origin: .zero, size: size))
-        // CGContext is bottom-up, the pixel buffer top-down: flip, then fit
-        // the frame inside the recording size without stretching it.
-        context.translateBy(x: 0, y: size.height)
-        context.scaleBy(x: 1, y: -1)
+        // Fit the frame inside the recording size without stretching it.
+        // No flip: the captured CGImage is already top-down like the buffer
+        // (flipping here turned saved videos upside down, seen 2026-12-24).
         let scale = min(size.width / CGFloat(image.width), size.height / CGFloat(image.height))
         let drawn = CGSize(width: CGFloat(image.width) * scale, height: CGFloat(image.height) * scale)
         context.interpolationQuality = .medium

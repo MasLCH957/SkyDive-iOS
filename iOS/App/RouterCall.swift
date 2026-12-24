@@ -29,6 +29,8 @@ import Speech
     var onError: ((FlightFault?) -> Void)?
     var onHangup: (() -> Void)?
     var onTrouble: ((String) -> Void)?
+    /// Voice stop/resume, so the Pause button in the app stays in sync.
+    var onPauseChange: ((Bool) -> Void)?
 
     private var key = ""
     /// Owner paused the call: ears closed, work cancelled, line kept.
@@ -66,6 +68,11 @@ import Speech
     /// with no final words). The work itself is frozen, never cancelled here;
     /// the final words go through the usual cancel-and-switch below.
     private var softPaused = false
+    /// A typed task: microphone partials must not freeze it.
+    private var typedTask = false
+    /// Owner said stop by voice; the button shows Resume until they
+    /// say continue, tap Resume, or give a new instruction.
+    private var voiceStopped = false
     private var softPauseTimer: Task<Void, Never>?
     private var workedAt = 0.0, ignored = false, strikes = 0
     /// Speech that wasn't meant for it doesn't count.
@@ -135,6 +142,8 @@ import Speech
     func close() {
         active = false
         paused = false
+        typedTask = false
+        voiceStopped = false
         clearSoftPause()
         microphone.stop()
         pump?.cancel(); pump = nil
@@ -172,6 +181,7 @@ import Speech
         } else {
             microphone.enabled = active
             quietAt = now
+            if voiceStopped { voiceStopped = false; DevLog.add("resume via button") }
         }
     }
     func changeView(_ revision: UInt64, after time: Double) { view = revision }
@@ -181,7 +191,9 @@ import Speech
         guard active, !paused, !words.isEmpty, words.utf8.count <= 4000 else { return false }
         quietAt = now
         clearSoftPause()
-        begin(words, gate: Gate(open: true))
+        if voiceStopped { voiceStopped = false; onPauseChange?(false) }
+        DevLog.add("typed task: \(words)")
+        begin(words, gate: Gate(open: true), typed: true)
         return true
     }
     func answer(_ id: UUID, _ yes: Bool) {
@@ -208,13 +220,24 @@ import Speech
         if heard.final, MiniBrain.isStopPhrase(words) {
             counters["stop", default: 0] += 1
             early?.gate.shut(); early = nil
-            if work != nil {
-                work?.cancel(); work = nil
-                history.append(["role": "user", "content": "[The owner stopped the previous task. Do not resume or repeat it.]"])
-                history.append(["role": "assistant", "content": "Understood — stopped, waiting for new instructions."])
-                tell("已停止当前操作")
-            }
+            work?.cancel(); work = nil
+            voiceStopped = true
+            DevLog.add("voice stop")
+            history.append(["role": "user", "content": "[The owner stopped the previous task. Do not resume or repeat it.]"])
+            history.append(["role": "assistant", "content": "Understood — stopped, waiting for new instructions."])
+            tell("已停止当前操作，说继续或点继续按钮恢复")
+            onPauseChange?(true)
             return
+        }
+        if heard.final, voiceStopped {
+            // Continue by voice, or any new instruction, lifts the stop.
+            voiceStopped = false
+            onPauseChange?(false)
+            DevLog.add("voice resume: \(words)")
+            if MiniBrain.isResumePhrase(words) {
+                tell("已继续")
+                return
+            }
         }
         if heard.final {
             defer { ahead = nil }
@@ -257,8 +280,8 @@ import Speech
     /// partial pushes that deadline out, so it lasts while they talk.
     private func noteBargeIn(_ words: String) {
         let plain: String = Self.plain(words)
-        guard work != nil, plain.count >= 2, !echoes(words) else { return }
-        if !softPaused { counters["barge-in", default: 0] += 1 }
+        guard work != nil, !typedTask, plain.count >= 2, !echoes(words) else { return }
+        if !softPaused { counters["barge-in", default: 0] += 1; DevLog.add("softPaused on: \(words)") }
         softPaused = true
         softPauseTimer?.cancel()
         softPauseTimer = Task { [weak self] in
@@ -281,11 +304,26 @@ import Speech
         return spoken.contains { reply in words.filter(reply.words.contains).count * 4 >= words.count * 3 }
     }
     private static func words(_ text: String) -> [String] {
-        text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
+        // Chinese has no spaces: each CJK character is its own token, or
+        // a Chinese reply is one "word" and echo filtering never matches.
+        var tokens = [String](), current = ""
+        for character in text.lowercased() {
+            if character.unicodeScalars.contains(where: { (0x4E00...0x9FFF).contains($0.value) || (0x3400...0x4DBF).contains($0.value) }) {
+                if !current.isEmpty { tokens.append(current); current = "" }
+                tokens.append(String(character))
+            } else if character.isLetter || character.isNumber {
+                current.append(character)
+            } else if !current.isEmpty {
+                tokens.append(current); current = ""
+            }
+        }
+        if !current.isEmpty { tokens.append(current) }
+        return tokens
     }
     private static func plain(_ text: String) -> String { String(text.lowercased().filter { $0.isLetter || $0.isNumber }) }
 
-    private func begin(_ words: String, gate: Gate, keep: Bool = false) {
+    private func begin(_ words: String, gate: Gate, keep: Bool = false, typed: Bool = false) {
+        typedTask = typed
         if !keep { early = nil }
         // A new instruction barging in over running work leaves a guard in
         // history (MiniSkydive's recordUserCancellation), so the model
@@ -304,7 +342,7 @@ import Speech
             await serve(words, gate: gate)
             if !Task.isCancelled, !ignored { workedAt = now }
             // Nothing running any more: a barge-in freeze has nothing to hold.
-            if !Task.isCancelled { work = nil; clearSoftPause() }
+            if !Task.isCancelled { work = nil; typedTask = false; clearSoftPause() }
         }
     }
 
@@ -551,17 +589,19 @@ import Speech
         return MiniBrain.parseDecision(content)
     }
     private func tell(_ words: String) {
+        DevLog.add("reply: \(String(words.prefix(160)))")
         ReplyHistory.add(words)
         lastTold = words
         line.said(words, question: words.hasSuffix("?"))
         if SpeechChoice.aloud {
             let said = Self.words(words)
-            spoken.append((Set(said), now + 5 + 0.5 * Double(said.count)))
+            spoken.append((Set(said), now + min(12, 5 + 0.15 * Double(said.count))))
         }
         onAnswer?(String(words.prefix(2048)))
     }
 
     private func carryOut(_ step: Step, words: String, first: Bool, moved: inout Double, jumped: inout Bool, patience: inout Double, over: inout Bool) async -> Outcome {
+        DevLog.add("step \(step.name) \(String(step.arguments.prefix(160)))")
         let known = ["tap", "press_and_hold", "scroll", "type_text", "open_app", "press", "drag", "wait", "reply", "confirm", "hang_up", "ignore", "zoom"].contains(step.name)
         counters[known ? step.name : "other", default: 0] += 1
         func outcome(_ ok: Bool, _ note: String = "") -> Outcome { Outcome(step: step, ok: ok, note: note) }
@@ -636,18 +676,26 @@ import Speech
 
     private func deliver(_ gestures: [Gesture], each: (Double) -> Void = { _ in }) async -> Bool {
         for gesture in gestures {
-            // Barge-in freeze: the owner is speaking over this work, so
-            // nothing more goes to the phone. Checked per gesture, so a
-            // batch already under way stops at the next step.
-            guard !softPaused, !TakeoverGate.shared.blocksActions else { return false }
+            guard !TakeoverGate.shared.blocksActions else { DevLog.add("deliver blocked: takeover"); return false }
+            // Barge-in freeze: wait for it to lift (it lifts by itself
+            // after 2.5 s) instead of failing the step. Navigation
+            // (open_app/home) is never frozen.
+            if softPaused, !gesture.navigation {
+                DevLog.add("deliver waiting out soft pause")
+                let limit = now + 4
+                while softPaused, now < limit, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(60)) }
+                DevLog.add(softPaused ? "soft pause timeout, delivering anyway" : "soft pause lifted")
+            }
             // Nothing was sent yet, so waiting for a repair is safe.
             if !gesture.navigation {
                 let limit = now + 6
-                while alive, clear?() == false, now < limit, !Task.isCancelled, !softPaused { try? await Task.sleep(for: .milliseconds(60)) }
+                while alive, clear?() == false, now < limit, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(60)) }
             }
             each(now)
-            guard !softPaused, gesture.valid, alive, !Task.isCancelled, let perform else { return false }
-            guard (try? await perform(gesture)) == true else { counters["undelivered", default: 0] += 1; return false }
+            guard gesture.valid, alive, !Task.isCancelled, let perform else { DevLog.add("deliver refused: valid=\(gesture.valid) alive=\(alive)"); return false }
+            let sent = (try? await perform(gesture)) == true
+            DevLog.add("deliver \(gesture): \(sent ? "ok" : "failed")")
+            guard sent else { counters["undelivered", default: 0] += 1; return false }
         }
         return true
     }

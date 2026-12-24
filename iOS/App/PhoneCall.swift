@@ -37,6 +37,8 @@ extension SoloAudio: VoiceInput {}
     var onError: ((FlightFault?) -> Void)? { get set }
     var onHangup: (() -> Void)? { get set }
     var onTrouble: ((String) -> Void)? { get set }
+    /// Voice stop/resume, so the in-app Pause button stays in sync.
+    var onPauseChange: ((Bool) -> Void)? { get set }
 
     /// Returns when the call is over. `earlier` is set when it is dialled again.
     func connect(account: GlideAccount, capture: PhoneCapture, earlier: String?) async throws
@@ -57,6 +59,7 @@ extension SoloAudio: VoiceInput {}
 extension PhoneCall {
     func resume(after previous: any PhoneCall) {}
     func setPaused(_ paused: Bool) {}
+    var onPauseChange: ((Bool) -> Void)? { get { nil } set {} }
     var speechLevel: Float { 0 }
 }
 extension PhoneSession: PhoneCall {

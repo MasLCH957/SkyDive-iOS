@@ -34,6 +34,8 @@ struct SettingsPage: View {
     @State private var microphone = AVAudioApplication.shared.recordPermission
     @State private var alerts: UNAuthorizationStatus?
     @State private var choosing = false
+    @State private var versionTaps = 0
+    @State private var showDevConsole = false
     @State private var mix = RouterSetup.saved
     @AppStorage(AppLanguage.key) private var uiLanguage = AppLanguage.system.rawValue
     /// iOS hasn't asked yet, or hasn't said.
@@ -97,7 +99,12 @@ struct SettingsPage: View {
                     link: URL(string: "https://github.com/MasLCH957/SkyDive-iOS")!)
             }
             Text("SkyDive \(Bundle.main.version)").font(.footnote).foregroundStyle(FlightPalette.detail)
-                .frame(maxWidth: .infinity).textSelection(.enabled)
+                .frame(maxWidth: .infinity)
+                .onTapGesture {
+                    versionTaps += 1
+                    if versionTaps >= 5 { versionTaps = 0; showDevConsole = true }
+                }
+                .sheet(isPresented: $showDevConsole) { DevConsole() }
         }
         .sheet(isPresented: $choosing, onDismiss: { mix = .saved }) {
             YourAIPage(brain: brain, use: use) { choosing = false }
@@ -679,11 +686,11 @@ private struct SettingsRecording: View {
 /// MiniSkydive pieces: marked screenshots, session memory, proactive
 /// watching. Each has its own switch; only proactive costs anything.
 private struct SettingsAssistant: View {
-    @AppStorage(MarkChoice.key) private var marks = true
+    @AppStorage(MarkChoice.key) private var marks = false
     @AppStorage(SessionMemory.switchKey) private var remembers = true
     @AppStorage(ProactiveChoice.key) private var proactive = false
     @AppStorage("flight.sensitiveGate") private var sensitiveGate = false
-    @AppStorage("flight.ocrAnchors") private var ocrAnchors = true
+    @AppStorage(VisionTools.anchorsKey) private var ocrAnchors = false
     @AppStorage("flight.telemetry") private var telemetry = true
     @AppStorage("flight.replyHistoryOn") private var replyHistory = true
     @AppStorage("flight.usage.budgetEnabled") private var budget = false

@@ -638,6 +638,12 @@ import AVFAudio
             self.ask=nil
             self.desk.withdraw()
         }
+        service.onPauseChange={ [weak self] stopped in
+            guard let self,self.ticket==id else {return}
+            self.pausedCall=stopped
+            self.status=stopped ? L.t("Stopped by voice. Say continue or tap Resume.", "已语音停止。说继续或点继续按钮恢复。") : ""
+            self.link?.mark(stopped ? "voice-stopped" : "resumed")
+        }
         service.onTrouble={ [weak self] note in
             if self?.ticket==id {self?.link?.mark("skydive-said",note:note)}
         }

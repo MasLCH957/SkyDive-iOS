@@ -11,16 +11,16 @@ import Foundation
 /// Coordinate grid + last-tap crosshair drawn only on the picture sent to
 /// the model. On unless the owner turns it off; costs nothing.
 enum MarkChoice {
-    static let key = "flight.markScreenshot"
-    static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+    static let key = "flight.markScreenshot.v2"
+    static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? false }
 }
 
 /// Slow reflection sends only a short verifier system line, the goal and the
 /// newest picture, instead of the whole history and manual. On by default;
 /// set the key to false to go back to the full-history reflection.
 enum ReflectChoice {
-    static let key = "flight.reflectSlim"
-    static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+    static let key = "flight.reflectSlim.v2"
+    static var enabled: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? false }
 }
 
 /// Watch for big screen changes while idle and let the model decide whether
