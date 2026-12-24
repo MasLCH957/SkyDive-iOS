@@ -141,7 +141,7 @@ import AVFAudio
     /// Without notifications there is no other way to show a question.
     private func comeForward() async {
         guard phase == .live,app.applicationState != .active,let driver,let own=Bundle.main.bundleIdentifier else {return}
-        _=await driver.issue(.open("Mobile Dive"),app:own,before:now+3)
+        _=await driver.issue(.open("SkyDive-iOS"),app:own,before:now+3)
     }
     func dismissError(){fault=nil;status="";checked=false}
     func clear(){guard phase == .idle else {return};dismissError();lastAnswer=nil}
@@ -165,14 +165,14 @@ import AVFAudio
         }
     }
     func cancelSignIn(){auth?.cancel()}
-    /// Saves an OpenRouter key its owner copied and switches to it. Says what was wrong otherwise.
+    /// Saves a DeepSeek key its owner copied and switches to it. Says what was wrong otherwise.
     func connect(key:String) async -> String? {
         do {
-            guard try await RouterCatalog.accepts(key) else {return "OpenRouter didn’t accept that key."}
+            guard try await RouterCatalog.accepts(key) else {return "DeepSeek didn’t accept that key."}
             guard phase == .idle,!signingIn else {return "Finish the call first."}
             try RouterVault.write(key)
         }
-        catch {return (error as? GlideError)?.message ?? "Couldn’t reach OpenRouter. Check your connection."}
+        catch {return (error as? GlideError)?.message ?? "Couldn’t reach DeepSeek. Check your connection."}
         use(.mix);signedIn=connected;dismissError()
         return nil
     }
@@ -339,7 +339,7 @@ import AVFAudio
     }
     /// iOS closes its pairing service while cellular is the only network. It
     /// opens again on Wi-Fi or offline, and a link made then keeps working after
-    /// cellular returns. The owner changes the setting, never Mobile Dive.
+    /// cellular returns. The owner changes the setting, never SkyDive-iOS.
     private func leaveCellular(_ id:UUID,path:FlightPath) async throws {
         path.mark("waiting-off")
         restoreData=true
@@ -515,9 +515,9 @@ import AVFAudio
     private func readable(_ e:Error)->FlightFault {
         if let fault=e as? FlightFault {return fault}
         if let problem=e as? FlightAssets.Problem {return problem.fault.traced("\(problem) · \(FlightAssets.source)")}
-        if let glide=e as? GlideError {return glide.account ? .account(glide.message,at:brain.account) : .service(glide.message,by:brain.routed ? "OpenRouter" : "Skydive")}
+        if let glide=e as? GlideError {return glide.account ? .account(glide.message,at:brain.account) : .service(glide.message,by:brain.routed ? "DeepSeek" : "Skydive")}
         let code=e as NSError
-        return .service("Couldn’t reach \(brain.routed ? "OpenRouter" : "OpenAI").",by:brain.routed ? "OpenRouter" : "Skydive").traced("\(code.domain) \(code.code)")
+        return .service("Couldn’t reach \(brain.routed ? "DeepSeek" : "OpenAI").",by:brain.routed ? "DeepSeek" : "Skydive").traced("\(code.domain) \(code.code)")
     }
     private func check(_ id:UUID)throws {
         try Task.checkCancellation()
@@ -556,7 +556,7 @@ import AVFAudio
                     await self.followFold(id,driver:control)
                     guard self.app.applicationState == .active else {throw CancellationError()}
                     path.mark("pre-service")
-                    self.status="Keep Mobile Dive open."
+                    self.status="Keep SkyDive-iOS open."
                     self.audit("connecting")
                     try await service.connect(account:self.account,capture:screen,earlier:nil)
                 } catch is CancellationError {if self.ticket==id {self.stop()}}
@@ -945,7 +945,7 @@ final class MicRoute:@unchecked Sendable {
     /// Mean square levels: the room before the voice, and while it speaks.
     private var room=0.0,heard=0.0,count=0.0
     func use(_ next:any VoiceInput){lock.withLock{input=next}}
-    /// Mobile Dive is about to speak. Muted, the call gets silence, not a gap.
+    /// SkyDive-iOS is about to speak. Muted, the call gets silence, not a gap.
     func speaking(muted:Bool){lock.withLock{
         if !speaking {heard=0;count=0}
         speaking=true;self.muted=muted

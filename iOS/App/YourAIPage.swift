@@ -12,7 +12,7 @@ struct YourAIPage: View {
         FlightPage(title: "Your AI", id: "ai.done", close: close) {
             VStack(spacing: 10) {
                 Choice(title: "Skydive", note: "On your ChatGPT plan", chosen: brain == .skydive, id: "ai.skydive") { use(.skydive) }
-                Choice(title: "Your own mix", note: "On OpenRouter. Experimental", chosen: brain == .mix, id: "ai.mix") { use(.mix) }
+                Choice(title: "DeepSeek direct", note: "Your key, iOS speech. Experimental", chosen: brain == .mix, id: "ai.mix") { use(.mix) }
             }
             if brain == .mix { MixSections(setup: $setup) } else {
                 Text("OpenAI hears you and sees your screen.").modifier(SmallPrint())
@@ -75,12 +75,12 @@ private struct MixSections: View {
             }
             .buttonStyle(RowButton()).accessibilityIdentifier("ai.advanced")
         }
-        FlightSection(footer: "ElevenLabs hears you. \(setup.hands.maker) sees your screen.") {
+        FlightSection(footer: "iOS hears you. \(setup.hands.maker) sees your screen.") {
             if let last {
                 FlightRow(title: "Last call", note: "\(words(last))", icon: "clock.fill", hue: .lilac)
             }
-            Link(destination: URL(string: "https://openrouter.ai/activity")!) {
-                FlightRow(title: "OpenRouter credit", icon: "creditcard.fill", hue: .mint) {
+            Link(destination: URL(string: "https://platform.deepseek.com/usage")!) {
+                FlightRow(title: "DeepSeek balance", icon: "creditcard.fill", hue: .mint) {
                     HStack(spacing: 6) {
                         if let credit { Text(credit, format: .currency(code: "USD")).font(.subheadline.weight(.semibold)).monospacedDigit() }
                         RowArrow(leaves: true)
@@ -108,7 +108,7 @@ private struct Tradeoff: View {
     private var place: Binding<Double> {
         Binding(get: { Double((setup.preset ?? .balanced).rawValue) }, set: { value in
             guard let preset = RouterSetup.Preset(rawValue: Int(value.rounded())), preset != setup.preset else { return }
-            setup.hands = preset.model
+            setup.pace = preset
         })
     }
     var body: some View {
@@ -197,7 +197,7 @@ private struct HandsPage: View {
             if !RouterModel.tested.contains(where: { $0.id == hands.id }), query.isEmpty {
                 FlightSection(title: "Your pick", inset: 18) { row(hands) }
             }
-            FlightSection(title: "Everything else on OpenRouter", footer: "Not tested by us. Some will miss.", inset: 18) {
+            FlightSection(title: "Models", footer: "Direct DeepSeek build.", inset: 18) {
                 if found.isEmpty {
                     Text(failed ? "Couldn’t load the list. Check your connection." : others.isEmpty ? "Loading…" : "No match.")
                         .font(.subheadline).foregroundStyle(FlightPalette.detail).padding(18).frame(maxWidth: .infinity, alignment: .leading)

@@ -2,12 +2,12 @@ import CryptoKit
 import Foundation
 import Security
 
-/// The owner's own OpenRouter key. It stays in this phone's Keychain and goes
-/// only to openrouter.ai.
+/// The owner's own DeepSeek key. It stays in this phone's Keychain and goes
+/// only to api.deepseek.com.
 enum RouterVault {
     private static var query: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "MobileDive") + ".openrouter",
+         kSecAttrService as String: (Bundle.main.bundleIdentifier ?? "MobileDive") + ".deepseek",
          kSecAttrAccount as String: "key"]
     }
     static func read() -> String? {
@@ -19,7 +19,7 @@ enum RouterVault {
     }
     static func write(_ key: String) throws {
         let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard key.hasPrefix("sk-or-"), key.utf8.count < 400 else { throw GlideError.account("That isn’t an OpenRouter key.") }
+        guard key.hasPrefix("sk-"), !key.hasPrefix("sk-or-"), key.utf8.count < 400 else { throw GlideError.account("That isn’t a DeepSeek key.") }
         let fields: [String: Any] = [kSecValueData as String: Data(key.utf8),
                                      kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
         var status = SecItemUpdate(query as CFDictionary, fields as CFDictionary)

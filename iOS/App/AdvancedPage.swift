@@ -90,7 +90,7 @@ private struct OwnModel: View {
         switch state {
         case .looking: Text("Looking it up…").foregroundStyle(FlightPalette.detail)
         case .testing: Text("Asking for one tap…").foregroundStyle(FlightPalette.detail)
-        case .unknown: Text("OpenRouter lists no such model that sees and uses tools.").foregroundStyle(FlightPalette.detail)
+        case .unknown: Text("DeepSeek direct build: only DeepSeek V4.1 Flash.").foregroundStyle(FlightPalette.detail)
         case .said(let words, let good): Text(words).foregroundStyle(good ? FlightPalette.sea : FlightPalette.ink)
         case .none: Text(fresh ? "Not in use yet" : "In use: \(setup.hands.name)").foregroundStyle(FlightPalette.detail)
         }
@@ -104,7 +104,7 @@ private struct OwnModel: View {
                 let list = try await RouterCatalog.models()
                 guard !Task.isCancelled, wanted == typed else { state = .none; return }
                 if let found = RouterCatalog.find(wanted, in: list) { take(found) } else { state = .unknown }
-            } catch { state = .said("Couldn’t reach OpenRouter. Try again.", good: false) }
+            } catch { state = .said("Couldn’t reach DeepSeek. Try again.", good: false) }
         }
     }
     private func take(_ model: RouterModel) {

@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// The second way in: models its owner picks, paid for through OpenRouter.
+/// The second way in: DeepSeek direct, with iOS speech recognition.
 struct RouterPage: View {
     let connect: () -> Void
     /// Says what was wrong with the key, or nothing once it is saved.
@@ -11,16 +11,16 @@ struct RouterPage: View {
     @State private var checking = false
 
     var body: some View {
-        FlightPage(title: "OpenRouter", id: "router.done", close: close) {
+        FlightPage(title: "DeepSeek", id: "router.done", close: close) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Pick your own models").font(.title.weight(.bold)).tracking(-0.8).accessibilityAddTraits(.isHeader)
-                Text("No ChatGPT plan needed. Experimental.")
+                Text("DeepSeek direct").font(.title.weight(.bold)).tracking(-0.8).accessibilityAddTraits(.isHeader)
+                Text("No ChatGPT plan, no OpenRouter. Your DeepSeek key, iOS hears you.")
                     .foregroundStyle(FlightPalette.detail).lineSpacing(3)
             }
             .fixedSize(horizontal: false, vertical: true).padding(.horizontal, 6)
             FlightSection {
-                FlightRow(title: "Pay as you go", note: "About 7¢ a request, 22¢ an hour. $1 to start", icon: "creditcard.fill", hue: .mint)
-                FlightRow(title: "What is shared", note: "ElevenLabs hears you. Your model sees the screen", icon: "eye.fill", hue: .lilac)
+                FlightRow(title: "Pay as you go", note: "Billed to your DeepSeek balance, about 1.4¢ a request", icon: "creditcard.fill", hue: .mint)
+                FlightRow(title: "What is shared", note: "iOS hears you. DeepSeek sees the screen", icon: "eye.fill", hue: .lilac)
             }
         } bottom: {
             VStack(spacing: 6) {
@@ -28,16 +28,16 @@ struct RouterPage: View {
                     Text(trouble).font(.subheadline.weight(.medium)).multilineTextAlignment(.center).padding(.bottom, 4)
                         .accessibilityIdentifier("router.trouble")
                 }
-                Button("Connect OpenRouter", action: connect).buttonStyle(FlightButton()).accessibilityIdentifier("router.connect")
-                Button(checking ? "Checking…" : "Paste a key instead", action: add).buttonStyle(FlightTextButton()).disabled(checking)
+                Button("Paste DeepSeek key", action: add).buttonStyle(FlightButton()).accessibilityIdentifier("router.connect")
+                Button(checking ? "Checking…" : "Copy your key first, then tap above", action: add).buttonStyle(FlightTextButton()).disabled(checking)
                     .accessibilityIdentifier("router.paste")
             }
             .frame(maxWidth: 370).frame(maxWidth: .infinity).padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 6)
         }
     }
     private func add() {
-        guard let key = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), key.hasPrefix("sk-or-") else {
-            trouble = "Copy a key from openrouter.ai first. It starts with sk-or-."
+        guard let key = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines), key.hasPrefix("sk-"), !key.hasPrefix("sk-or-") else {
+            trouble = "Copy your DeepSeek API key first. It starts with sk-."
             return
         }
         checking = true

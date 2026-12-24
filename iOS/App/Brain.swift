@@ -13,6 +13,6 @@ enum Brain: String, CaseIterable, Sendable {
     }
     var routed: Bool { self == .mix }
     /// What the app calls it in a sentence or on a button.
-    var name: String { routed ? "Mobile Dive" : "Skydive" }
-    var account: String { routed ? "OpenRouter" : "ChatGPT" }
+    var name: String { routed ? "SkyDive-iOS" : "Skydive" }
+    var account: String { routed ? "DeepSeek" : "ChatGPT" }
 }

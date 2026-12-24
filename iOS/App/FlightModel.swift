@@ -94,8 +94,8 @@ final class TestRun:@unchecked Sendable {
         pending=request
         events=[];mark("pair-started")
         request.onPublished={ [weak self] in
-            self?.title="Choose Mobile Dive"
-            self?.info="Open Settings → Privacy & Security → Developer Mode. Choose Mobile Dive, approve the pairing and come back. If Developer Mode isn’t there yet, wait 10 seconds and reopen Settings."
+            self?.title="Choose SkyDive-iOS"
+            self?.info="Open Settings → Privacy & Security → Developer Mode. Choose SkyDive-iOS, approve the pairing and come back. If Developer Mode isn’t there yet, wait 10 seconds and reopen Settings."
             self?.mark("advertised")
         }
         request.start { [weak self] result in
@@ -130,7 +130,7 @@ final class TestRun:@unchecked Sendable {
             defer {busy=false}
             do {
                 try await tunnel.remove();try PairStore.clear()
-                paired=false;repairSuggested=false;hit=false;title="Pairing removed";info="Remove Mobile Dive in Developer Mode to revoke the iOS pairing too."
+                paired=false;repairSuggested=false;hit=false;title="Pairing removed";info="Remove SkyDive-iOS in Developer Mode to revoke the iOS pairing too."
                 mark("removed")
             } catch {fail((error as? FlightFault) ?? .vpnStop)}
         }
@@ -172,7 +172,7 @@ final class TestRun:@unchecked Sendable {
             if !busy && !pairing {title="Show the target";info="Leave the blue target visible and try again."}
             return
         }
-        busy=true;hit=false;touched=false;armed=false;fault=nil;title="Preparing";info="Stay in Mobile Dive."
+        busy=true;hit=false;touched=false;armed=false;fault=nil;title="Preparing";info="Stay in SkyDive-iOS."
         events=[]
         mark("test-requested")
         task=Task { [self] in
@@ -184,12 +184,12 @@ final class TestRun:@unchecked Sendable {
                 waitActive:{try await self.waitActive($0)},
                 say:{self.info=$0},
                 renewed:{self.tunnel=$0;self.run=$1}))
-            var result="Test stopped",detail="Keep Mobile Dive visible and try again."
-            var routeStarted=false,problem:FlightFault?
+            var result="Test stopped",detail="Keep SkyDive-iOS visible and try again."
+            var routeStarted=false,externalRoute=false,problem:FlightFault?
             do {
                 let pairing=try PairStore.read()
                 try await tunnel.start(service:FlightPort.remembered() ?? FlightPort.usual)
-                routeStarted=true
+                routeStarted=true;externalRoute=tunnel.shared
                 mark("route-active")
                 try await waitActive(4)
                 guard center() != nil else {throw FlightFault.panelOpen}
@@ -247,7 +247,13 @@ final class TestRun:@unchecked Sendable {
             path.mark(off ? "closed":"vpn-check")
             if !off {problem = .vpnStop}
             if let problem {fail(problem,path:path)}
-            else {title=result;info=detail+(routeStarted && !connector.route.shared ? " Local VPN off.":"")}
+            else {
+                // shared can be reset by a concurrent start() while its probe
+                // runs, so trust the state captured at start and re-probe the
+                // external tunnel before claiming the local VPN is off.
+                let external=externalRoute || connector.route.shared || await LoopbackProbe.returns()
+                title=result;info=detail+(routeStarted && !external ? " Local VPN off.":"")
+            }
             path.close()
             busy=false;task=nil
         }

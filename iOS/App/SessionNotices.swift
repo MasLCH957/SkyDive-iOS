@@ -110,7 +110,7 @@ extension SessionNotices {
                 if question { desk.asked() }
             case .issue(let message):
                 key = "issue"
-                content.title = "Mobile Dive"
+                content.title = "SkyDive-iOS"
                 content.body = message
             }
             content.threadIdentifier = "mobile-dive-live"

@@ -6,7 +6,7 @@ import OSLog
 /// bundle names, system errors, credentials, media, or user-entered text.
 @MainActor final class FlightPath {
     enum Kind:String {case wifi, cellular, other, offline, unknown}
-    private static let log=Logger(subsystem:"Mobile Dive",category:"setup")
+    private static let log=Logger(subsystem:"SkyDive-iOS",category:"setup")
     // With a VPN on, the default path can hide the interface underneath it.
     private let monitor=NWPathMonitor(),wifi=NWPathMonitor(requiredInterfaceType:.wifi),cell=NWPathMonitor(requiredInterfaceType:.cellular)
     private var online=(any:false,wifi:false,cell:false)
@@ -88,7 +88,7 @@ enum FlightReport {
         return "\(info["CFBundleShortVersionString"] as? String ?? "?") (\(info["CFBundleVersion"] as? String ?? "?"))"
     }
     static func heading(_ fault:FlightFault?)->String {
-        "Mobile Dive \(version)"+(fault.map{" · \($0.label) \($0.title)"} ?? "")
+        "SkyDive-iOS \(version)"+(fault.map{" · \($0.label) \($0.title)"} ?? "")
     }
     static var device:String {
         let v=ProcessInfo.processInfo.operatingSystemVersion

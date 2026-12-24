@@ -195,7 +195,7 @@ enum FlightAssets {
     static func assetRequest(_ file: Asset, from source: URL = sources[0], after count: Int = 0) -> URLRequest {
         var request = URLRequest(url: source.appendingPathComponent(file.name))
         if count > 0 { request.setValue("bytes=\(count)-", forHTTPHeaderField: "Range") }
-        request.setValue("MobileDive/1", forHTTPHeaderField: "User-Agent")
+        request.setValue("SkyDive-iOS/1", forHTTPHeaderField: "User-Agent")
         request.allowsCellularAccess = false
         return request
     }

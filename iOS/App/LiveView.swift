@@ -25,7 +25,7 @@ struct LiveView: View {
     private enum Panel: String, Identifiable {
         case settings = "Settings"
         case help = "How it works"
-        case router = "OpenRouter"
+        case router = "DeepSeek"
         var id: String { rawValue }
     }
 
@@ -204,7 +204,7 @@ struct LiveView: View {
             Spacer(minLength: 4)
             HStack(spacing: 5) {
                 FlightPointer().fill(FlightPalette.ink).frame(width: 20, height: 20).accessibilityHidden(true)
-                Text("Mobile Dive").font(.title3.weight(.bold)).tracking(-0.65)
+                Text("SkyDive-iOS").font(.title3.weight(.bold)).tracking(-0.65)
                     .lineLimit(1).minimumScaleFactor(0.72).accessibilityAddTraits(.isHeader)
             }.padding(.trailing, 5)
             Spacer(minLength: 4)
@@ -292,12 +292,12 @@ struct LiveView: View {
             }
             if shouldCheck { return "Check that iOS can open apps and handle taps before you sign in." }
             if !model.signedIn { return "This iPhone is ready. Connect your account to use Skydive." }
-            if micDenied { return "Allow microphone access for Mobile Dive in Settings." }
+            if micDenied { return "Allow microphone access for SkyDive-iOS in Settings." }
             if model.checked { return "Your iPhone is ready. The local VPN is off." }
             return "Say what you need when the Home Screen appears."
         case .sharing: return "Turn on Microphone, choose Share Entire Screen, then close the panel."
         case .live: return "Use any app while I work. Come back here to reply or stop."
-        case .waking, .connecting: return "Keep Mobile Dive open."
+        case .waking, .connecting: return "Keep SkyDive-iOS open."
         case .testing: return "Keep this screen visible."
         case .stopping: return "Closing the microphone and screen share."
         }
@@ -414,7 +414,7 @@ struct LiveView: View {
         } else if shouldCheck {
             primary("Check connection", icon: "checkmark.circle", id: "verify", perform: model.checkConnection)
         } else if !model.signedIn {
-            primary("Connect \(model.brain.account)", icon: "arrow.up.right", id: "connect") { model.signIn() }
+            primary("Connect \(model.brain.account)", icon: "arrow.up.right", id: "connect") { if model.brain.routed { sheet = .router } else { model.signIn() } }
         } else if micDenied {
             primary("Open Settings", icon: "gearshape", id: "microphone", perform: AppSettings.open)
         } else {
@@ -449,7 +449,7 @@ struct LiveView: View {
             } else if idle && !model.signedIn {
                 Text("Independent app. Sign-in may say Codex.")
             } else if idle && !micDenied {
-                Text(model.brain.routed ? "\(RouterSetup.saved.hands.maker) gets your screen and ElevenLabs your voice during a call."
+                Text(model.brain.routed ? "\(RouterSetup.saved.hands.maker) gets your screen and iOS hears your voice during a call."
                     : "OpenAI sees your screen and hears you during a call.")
             }
         }.font(.footnote).foregroundStyle(FlightPalette.detail).lineSpacing(2).frame(maxWidth: 325)

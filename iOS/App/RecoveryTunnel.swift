@@ -35,6 +35,13 @@ import Foundation
             session=nil
         }
         shared=false
+        // Free-sideload build: no embedded tunnel extension. An external
+        // local VPN (e.g. LocalDevVPN) must already return 10.7.0.1 here.
+        if await LoopbackProbe.returns() {
+            shared=true;displaced=false
+            return
+        }
+        throw FlightFault.vpnStart.traced("external tunnel missing")
         let manager:NETunnelProviderManager
         do {
             let current=try await Self.existing()
@@ -58,7 +65,7 @@ import Foundation
                 config.serverAddress="This iPhone"
                 config.disconnectOnSleep=true
                 manager.protocolConfiguration=config
-                manager.localizedDescription="Mobile Dive Local"
+                manager.localizedDescription="SkyDive-iOS Local"
             }
             if !manager.isEnabled || manager.isOnDemandEnabled {
                 manager.isOnDemandEnabled=false
