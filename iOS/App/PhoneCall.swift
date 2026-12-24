@@ -20,6 +20,8 @@ extension SoloAudio: VoiceInput {}
     var errors: Int { get }
     /// When it last worked on something its owner asked for.
     var busyAt: Double { get }
+    /// How loud its own voice is right now, for the orb. Zero if it has none.
+    var speechLevel: Float { get }
 
     /// The screen and sound still arrive.
     var valid: (() -> Bool)? { get set }
@@ -46,12 +48,16 @@ extension SoloAudio: VoiceInput {}
     func changeView(_ revision: UInt64, after time: Double)
     /// Steps planned before now no longer count.
     func fence()
+    /// Owner paused: stop listening and acting, keep the line and sharing.
+    func setPaused(_ paused: Bool)
     func say(_ text: String) -> Bool
     func answer(_ id: UUID, _ yes: Bool)
     func close()
 }
 extension PhoneCall {
     func resume(after previous: any PhoneCall) {}
+    func setPaused(_ paused: Bool) {}
+    var speechLevel: Float { 0 }
 }
 extension PhoneSession: PhoneCall {
     var voice: any VoiceInput { input }

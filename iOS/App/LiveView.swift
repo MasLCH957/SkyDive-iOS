@@ -98,7 +98,10 @@ struct LiveView: View {
                     .scrollBounceBehavior(.basedOnSize)
                     .defaultScrollAnchor(.center, for: .alignment)
                     VStack(spacing: 14) {
-                        recordButton
+                        HStack(spacing: 10) {
+                            recordButton
+                            if live { pauseButton }
+                        }
                         action
                         if !typeSize.isAccessibilitySize { disclosure }
                     }
@@ -244,7 +247,7 @@ struct LiveView: View {
         let size: CGFloat = typeSize.isAccessibilitySize ? 108 : answer != nil || interrupted ? 140 : live && (said != nil || model.ask != nil) ? 128 : 180
         return FlightCloud(
             symbol: interrupted ? "exclamationmark" : nil,
-            level: level, live: live, moving: !idle, paused: paused
+            level: model.pausedCall ? 0 : level, live: live && !model.pausedCall, moving: !idle && !model.pausedCall, paused: paused || model.pausedCall
         )
         .frame(width: size, height: size)
         .contentShape(Circle())
@@ -277,7 +280,7 @@ struct LiveView: View {
             return "Ready when you are"
         case .waking, .connecting: return model.checking ? "Checking controls" : "Warming up"
         case .sharing: return "Share your screen"
-        case .live: return model.ask == nil ? "I’m listening" : "Allow this step?"
+        case .live: return model.pausedCall ? "Paused" : model.ask == nil ? "I’m listening" : "Allow this step?"
         case .testing: return "Checking controls"
         case .stopping: return model.status.isEmpty ? "Ending session" : "Warming up"
         }
@@ -299,7 +302,7 @@ struct LiveView: View {
             if model.checked { return "Your iPhone is ready. The local VPN is off." }
             return "Say what you need when the Home Screen appears."
         case .sharing: return "Turn on Microphone, choose Share Entire Screen, then close the panel."
-        case .live: return "Use any app while I work. Come back here to reply or stop."
+        case .live: return model.pausedCall ? "Sharing stays on. Tap Resume when you want SkyDive to listen again." : "Use any app while I work. Come back here to reply or stop."
         case .waking, .connecting: return "Keep SkyDive open."
         case .testing: return "Keep this screen visible."
         case .stopping: return "Closing the microphone and screen share."
@@ -415,6 +418,27 @@ struct LiveView: View {
         .accessibilityLabel(records ? "Recording on. Tap to turn off" : "Record while sharing. Tap to turn on")
         .accessibilityIdentifier("flight.record.toggle")
         .sensoryFeedback(.impact(weight: .light), trigger: records)
+    }
+
+    /// Legacy white capsule: pause a live call without ending it.
+    private var pauseButton: some View {
+        Button { model.togglePause() } label: {
+            HStack(spacing: 7) {
+                Image(systemName: model.pausedCall ? "play.fill" : "pause.fill")
+                    .font(.subheadline.weight(.semibold))
+                Text(model.pausedCall ? "Resume" : "Pause")
+                    .font(.subheadline.weight(.semibold))
+            }
+            .foregroundStyle(FlightPalette.ink)
+            .padding(.vertical, 8).padding(.horizontal, 16)
+            .background(.white.opacity(0.92), in: Capsule())
+            .overlay(Capsule().stroke(FlightPalette.ink.opacity(0.14), lineWidth: 1))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(model.pausedCall ? "Resume listening and acting" : "Pause listening and acting, keep sharing")
+        .accessibilityIdentifier("flight.pause.toggle")
+        .sensoryFeedback(.impact(weight: .light), trigger: model.pausedCall)
     }
 
     @ViewBuilder private var action: some View {

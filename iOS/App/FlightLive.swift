@@ -10,7 +10,22 @@ import AVFAudio
     private let desk = NoticeDesk()
     private lazy var notices = SessionNotices.local(desk) { [weak self] words in self?.speak(words) }
     private lazy var voice = SpokenReply(microphone)
-    private func speak(_ words:String){if phase == .live {voice.say(words)}}
+    private func speak(_ words:String){if phase == .live,!pausedCall {voice.say(words)}}
+    func togglePause(){
+        guard phase == .live else {return}
+        pausedCall.toggle()
+        session?.setPaused(pausedCall)
+        if pausedCall {
+            voice.stop()
+            ask=nil;desk.withdraw()
+            status="Paused. Sharing stays on; SkyDive is not listening or acting."
+            link?.mark("paused")
+        } else {
+            askedAt=now
+            status=""
+            link?.mark("resumed")
+        }
+    }
     @Published private(set) var signedIn=false
     @Published private(set) var signingIn=false
     @Published private(set) var phase=SoloPhase.idle
@@ -19,6 +34,8 @@ import AVFAudio
     private(set) var report=""
     @Published private(set) var status=""
     @Published private(set) var level:Float=0
+    /// Owner paused a live call: sharing and the line stay, nothing acts.
+    @Published private(set) var pausedCall=false
     @Published private(set) var lastAnswer:String?
     /// A step Skydive won't take without its owner.
     @Published private(set) var ask:OwnerAsk?
@@ -76,13 +93,17 @@ import AVFAudio
     private var app:UIApplication {UIApplication.shared}
     /// Who runs the phone. Changed between calls only.
     @Published private(set) var brain=Brain.chosen
-    private var connected:Bool {brain.routed ? RouterVault.saved : account.signedIn}
+    private var connected:Bool {
+        if !brain.routed {return account.signedIn}
+        return GeminiChoice.engine == .gemini ? GeminiVault.saved : RouterVault.saved
+    }
     func use(_ next:Brain){
         guard phase == .idle,!signingIn,next != brain else {return}
         Brain.chosen=next;brain=next;signedIn=connected;lastAnswer=nil;dismissError()
     }
     private func dial()->any PhoneCall {
-        brain.routed ? RouterCall(setup:.saved) : PhoneSession()
+        if !brain.routed {return PhoneSession()}
+        return GeminiChoice.engine == .gemini ? GeminiLiveCall() : RouterCall(setup:.saved)
     }
     private var knownPhase="idle"
     init(){
@@ -126,7 +147,7 @@ import AVFAudio
         desk.withdraw()
     }
     @discardableResult func reply(_ words:String)->Bool {
-        guard phase == .live,session?.say(words)==true else {return false}
+        guard phase == .live,!pausedCall,session?.say(words)==true else {return false}
         askedAt=now
         voice.stop()
         goBack()
@@ -159,7 +180,12 @@ import AVFAudio
         signingIn=true;dismissError()
         auth=Task{
             defer {signingIn=false;signedIn=connected;auth=nil}
-            do { if brain.routed {try await account.routerLogin()} else {try await account.browserLogin()} }
+            do {
+                if brain.routed && GeminiChoice.engine == .gemini {
+                    if !GeminiVault.saved {throw GlideError.account("Add your Gemini key in Settings, under Voice.")}
+                } else if brain.routed {try await account.routerLogin()}
+                else {try await account.browserLogin()}
+            }
             catch is CancellationError {Brain.chosen=before;brain=before}
             catch { explain(.account((error as? GlideError)?.message ?? "Couldn’t sign in. Check your internet connection and try again.",at:brain.account)) }
         }
@@ -238,7 +264,7 @@ import AVFAudio
         phase = .waking;status="Starting the local connection…";fault=nil;lastAnswer=nil
         retiredReads.removeAll();recoveryCount=0
         pending=false;taps=0;events=0;switches=0;frames=0;rejected=0;latencies=[];activeSeconds=0
-        ask=nil;stranger=nil;stuck=false;spoken=0;rejoins=0;lastApp=nil
+        ask=nil;stranger=nil;stuck=false;spoken=0;rejoins=0;lastApp=nil;pausedCall=false
         launched=now;started=0;lastContext=0;arriving=0;tapped=0;lastAudit=0;revision=0;pid=0
         audit("opening")
         app.isIdleTimerDisabled=test // Auto-Lock would end a download or check.
@@ -777,6 +803,7 @@ import AVFAudio
     /// Nobody has asked for anything lately. Until then the local route, which
     /// ends without its app, is told once a minute that the call goes on.
     private func forgotten()->Bool {
+        if pausedCall {askedAt=now;return false}
         if ask != nil || voice.talking {askedAt=now}
         if QuietLimit.over(now-max(askedAt,session?.busyAt ?? 0),sound:level>0.2) {return true}
         if now-renewedAt>=60 {
@@ -787,7 +814,7 @@ import AVFAudio
     }
     private func tick(_ id:UUID){
         if !app.isProtectedDataAvailable {stop();return}
-        if let capture {level=capture.level}
+        level=max(capture?.level ?? 0,max(voice.level,session?.speechLevel ?? 0))
         if phase != .live {
             if case .downloading = supportStep {return} // Its own limits apply.
             if now-launched >= (preparing ? 260 : 170) {finish(.setupTimeout,code:"timeout")}
@@ -803,7 +830,7 @@ import AVFAudio
     }
 
     private func deliver(_ command:Gesture,id:UUID) async throws ->Bool {
-        guard ticket==id else {return false}
+        guard ticket==id,!pausedCall else {return false}
         // An app too busy to say it is in front holds up the taps. Leaving it is
         // safe wherever the phone is, and often the only way on.
         func open()->Bool {command.navigation ? mediaReady(id):ready(id)}
@@ -862,6 +889,7 @@ import AVFAudio
             notices.finish(message)
         }
         voice.finish()
+        pausedCall=false
         ticket=UUID()
         app.isIdleTimerDisabled=false
         phase = .stopping

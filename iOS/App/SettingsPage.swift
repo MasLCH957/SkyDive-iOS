@@ -1,5 +1,6 @@
 import AVFAudio
 import SwiftUI
+import UIKit
 import UserNotifications
 
 /// What to do once the page has closed. Setup needs the screen to itself.
@@ -212,12 +213,79 @@ private struct KeyboardChoice: View {
 private struct SettingsVoice: View {
     @AppStorage(SpeechChoice.speaks) private var speaks = false
     @AppStorage(SpeechChoice.listens) private var listens = true
+    @AppStorage(GeminiChoice.engineKey) private var engine = VoiceEngine.ios.rawValue
+    @State private var geminiSaved = GeminiVault.saved
+    @State private var geminiNote: String?
+    @State private var geminiModel = GeminiChoice.model
+    private var gemini: Bool { engine == VoiceEngine.gemini.rawValue }
     var body: some View {
-        FlightSection(title: "Voice") {
+        FlightSection(title: "Voice",
+            footer: gemini
+                ? "Gemini Live hears you, sees your screen about once a second and speaks back over one connection. It uses your Gemini key and its quota; the free tier may run out. Applies from the next call, with Your own API."
+                : "iOS hears you on this phone; your configured API model sees the screen and acts.") {
+            ForEach(VoiceEngine.allCases) { choice in
+                Button { engine = choice.rawValue } label: {
+                    FlightRow(title: LocalizedStringKey(choice.name),
+                              note: choice == .ios ? "Default, works offline for speech" : "Full-duplex voice, needs a Gemini key",
+                              icon: choice == .ios ? "ear.fill" : "waveform", hue: .rose) {
+                        Image(systemName: engine == choice.rawValue ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(engine == choice.rawValue ? FlightPalette.sea : FlightPalette.detail.opacity(0.4))
+                    }
+                }
+                .buttonStyle(RowButton())
+                .accessibilityIdentifier("flight.engine." + choice.rawValue)
+            }
+            if gemini {
+                Button { pasteGeminiKey() } label: {
+                    FlightRow(title: "Gemini key", note: geminiSaved ? "Saved on this phone" : "Paste from clipboard",
+                              icon: "key.fill", hue: .mint) { RowArrow() }
+                }
+                .buttonStyle(RowButton()).accessibilityIdentifier("flight.gemini.key")
+                if geminiSaved {
+                    Button(role: .destructive) {
+                        GeminiVault.clear()
+                        geminiSaved = false
+                        geminiNote = "Gemini key removed."
+                    } label: {
+                        FlightRow(title: "Remove Gemini key", icon: "trash", hue: .rose)
+                    }
+                    .buttonStyle(RowButton()).accessibilityIdentifier("flight.gemini.clear")
+                }
+                HStack {
+                    Text("Model").font(.body)
+                    Spacer()
+                    TextField("gemini-live-1", text: $geminiModel)
+                        .multilineTextAlignment(.trailing).autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .onSubmit { GeminiChoice.model = geminiModel }
+                        .accessibilityIdentifier("flight.gemini.model")
+                }
+                .padding(.horizontal, 18).padding(.vertical, 10)
+                if let geminiNote {
+                    Text(verbatim: geminiNote).font(.footnote).foregroundStyle(FlightPalette.detail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 18).padding(.bottom, 8)
+                }
+            }
             SpeakSwitch()
             if speaks {
                 Switch(title: "Listen while speaking", note: "Talk over the answers any time", icon: "ear.fill", hue: .rose, on: $listens)
             }
+        }
+        .onAppear { geminiSaved = GeminiVault.saved }
+    }
+    private func pasteGeminiKey() {
+        guard let key = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !key.isEmpty else {
+            geminiNote = "Copy your Gemini key first, then tap again."
+            return
+        }
+        do {
+            try GeminiVault.write(key)
+            geminiSaved = true
+            geminiNote = "Gemini key saved. It is only sent to Google."
+        } catch {
+            geminiNote = (error as? GlideError)?.message ?? "Couldn't save that key."
         }
     }
 }

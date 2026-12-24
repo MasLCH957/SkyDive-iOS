@@ -21,6 +21,20 @@ import NaturalLanguage
     private var voiced = ""
     /// Seconds and sound levels, for the report. Never the words.
     var onSpoken: ((String) -> Void)?
+    /// Loudness of the better voice, in 100 ms slices from when each buffer
+    /// starts playing, so the orb can swell while SkyDive speaks.
+    private var envelope: [(start: Double, level: Float)] = []
+    /// Log-normalized like the microphone level (normal speech ~0.5-0.65).
+    var level: Float {
+        if let slice = envelope.last(where: { $0.start <= now }), now - slice.start < 0.35 {
+            return slice.level
+        }
+        // The phone's own voice gives no samples back; a gentle syllable
+        // rhythm stands in while it speaks.
+        guard synthesizer.isSpeaking else { return 0 }
+        let wave = 0.5 + 0.5 * sin(now * 9.0) * sin(now * 3.7 + 1.3)
+        return Float(0.30 + 0.38 * wave)
+    }
 
     init(_ microphone: MicRoute) {
         self.microphone = microphone
@@ -109,6 +123,7 @@ import NaturalLanguage
     }
     private func hush() {
         voiced = ""
+        envelope.removeAll()
         if now < until {
             until = 0
             player?.stop()
@@ -126,7 +141,19 @@ import NaturalLanguage
         buffer.frameLength = buffer.frameCapacity
         sound.withUnsafeBufferPointer { buffer.floatChannelData![0].update(from: $0.baseAddress!, count: sound.count) }
         player.scheduleBuffer(buffer, completionHandler: nil)
-        until = max(until, now) + Double(sound.count) / Self.sound.sampleRate
+        let start = max(until, now)
+        until = start + Double(sound.count) / Self.sound.sampleRate
+        // Peak per 100 ms, log-normalized like Capture's microphone level.
+        let slice = Int(Self.sound.sampleRate / 10)
+        var at = 0
+        while at < sound.count {
+            var peak: Float = 0
+            for sample in sound[at..<min(at + slice, sound.count)] { peak = max(peak, abs(sample)) }
+            let norm = peak > 0.0001 ? Float(max(0, min(1, (20 * log10(Double(peak)) + 48) / 48))) : 0
+            envelope.append((start + Double(at) / Self.sound.sampleRate, norm))
+            at += slice
+        }
+        envelope.removeAll { $0.start < now - 2 }
     }
 
     /// Such as "en". A few words aren't enough to tell, so those are the owner's.

@@ -31,6 +31,8 @@ import Speech
     var onTrouble: ((String) -> Void)?
 
     private var key = ""
+    /// Owner paused the call: ears closed, work cancelled, line kept.
+    private(set) var paused = false
     private var capture: PhoneCapture?
     private var ears: RouterEars?
     private var active = false
@@ -123,6 +125,7 @@ import Speech
 
     func close() {
         active = false
+        paused = false
         microphone.stop()
         pump?.cancel(); pump = nil
         work?.cancel(); work = nil
@@ -141,14 +144,30 @@ import Speech
     // MARK: From FlightLive
 
     func arm() {
-        guard alive else { return }
+        guard alive, !paused else { return }
         microphone.enabled = true
+    }
+    func setPaused(_ next: Bool) {
+        guard paused != next else { return }
+        paused = next
+        if next {
+            microphone.enabled = false
+            early?.gate.shut(); early = nil
+            work?.cancel(); work = nil
+            if let asked { onAsked?(OwnerAsk(["text": "Paused."], id: asked.id)) }
+            asked = nil
+            history.append(["role": "user", "content": "[The owner paused the call. Do not resume the previous task when they return unless they ask again.]"])
+            history.append(["role": "assistant", "content": "Paused."])
+        } else {
+            microphone.enabled = active
+            quietAt = now
+        }
     }
     func changeView(_ revision: UInt64, after time: Double) { view = revision }
     func fence() {}
     func say(_ text: String) -> Bool {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard active, !words.isEmpty, words.utf8.count <= 4000 else { return false }
+        guard active, !paused, !words.isEmpty, words.utf8.count <= 4000 else { return false }
         quietAt = now
         begin(words, gate: Gate(open: true))
         return true
@@ -161,6 +180,7 @@ import Speech
     // MARK: Listening
 
     private func listen(_ heard: RouterEars.Words) {
+        guard !paused else { return }
         let words = heard.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard words.contains(where: { $0.isLetter || $0.isNumber }) else { return }
         if echoes(words) {
@@ -580,7 +600,7 @@ import Speech
     /// six checks an hour — and off unless the owner turned it on, because
     /// every check is a paid request with a screenshot.
     private func watch(changed cells: Int) {
-        guard ProactiveChoice.enabled, active, work == nil, cells > 400,
+        guard ProactiveChoice.enabled, active, !paused, work == nil, cells > 400,
               now - proactiveAt > 300, now - busyAt > 15 else { return }
         proactiveTimes = proactiveTimes.filter { now - $0 < 3600 }
         guard proactiveTimes.count < 6 else { return }
