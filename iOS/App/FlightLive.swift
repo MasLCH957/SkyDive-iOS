@@ -231,7 +231,10 @@ import AVFAudio
 
     private func explain(_ problem:FlightFault?,path:FlightPath?=nil) {
         fault=problem
-        if problem != nil || path != nil {report=(path ?? FlightPath()).report(problem)}
+        if problem != nil || path != nil {
+            report=(path ?? FlightPath()).report(problem)
+            DevLog.lastReport=report
+        }
     }
 
     // Fixed milestones and counts only. Never store a frame, app name,
@@ -282,6 +285,7 @@ import AVFAudio
         if test {readyForLogin=false}
         supportStep = prepare ? .checking : .idle
         path.mark(prepare ? "prepare" : (test ? "check":"start"))
+        DevLog.add("flight start test=\(test) prepare=\(prepare)")
         phase = .waking;status=L.t("Starting the local connection…", "正在启动本地连接…");fault=nil;lastAnswer=nil
         retiredReads.removeAll();recoveryCount=0
         pending=false;taps=0;events=0;switches=0;frames=0;rejected=0;latencies=[];activeSeconds=0
@@ -927,6 +931,7 @@ import AVFAudio
             path?.fact("Call","\(Int(now-started)) s · \(taps) taps · \(switches) app switches · \(session?.errors ?? 0) Skydive errors")
         }
         if let shared=capture?.note {path?.fact("Shared picture",shared)}
+        DevLog.add("flight end code=\(code) shared=\(capture?.note ?? "none")")
         path?.mark(code)
         let restore=restoreData
         let oldDriver=driver,route=tunnel,screen=capture

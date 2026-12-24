@@ -60,6 +60,14 @@ Read this file before changing build, signing, pairing, or agent behavior. It re
 - Safety gate: an explicit pre-v2 stored value is migrated once to the v2 key and shown in Settings.
 - Pending device verification: typed open WeChat first try, voice stop then typed task, voice stop then "继续", voice send message, calculator 10+10, recording orientation, share start on a freshly selected "Share Entire Screen".
 
+## 2026-12-25 build33 developer log improvements / 开发者日志增强
+
+- DevLog timestamps now include milliseconds; `ask turn=N history=…` marks every model request boundary and `session end model=… tasks=… turns=… steps=… first=… each=… undelivered=… softPaused=…` writes the router tally into the log on close (the `router-tally` pref was stale after the 23:50 task even though the call ended).
+- The newest flight report is persisted as `DevLog.lastReport` (so `Shared picture … tracks frame/audio` can be read after leaving the call screen) and shown in the developer console with its own copy button; the console gains a log filter field and line counts.
+- Capture logs its lifecycle: present / picker cancelled / picker failed / rejected not-whole-display / rejected microphone-off / filter accepted / stream started / ready / end with reason and frame+audio track flags.
+- `deliver` log lines mask typed text (`text("***")`), closing the remaining plain-text leak seen in the 23:50 task log (`deliver text("zhelishi"): ok`); `flight start/end` lines include test flag and shared-picture note.
+- Version bumped to 33.
+
 ## Next steps 下一步
 
 1. Record the latest `main` build number/result and on-device test (install method, pairing, LocalDevVPN, Pair / Check, permissions, exact Chinese voice tasks tested, including failures).

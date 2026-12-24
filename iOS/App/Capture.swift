@@ -312,6 +312,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
 
     func present() {
         guard stage == .idle else { return }
+        DevLog.add("capture: present")
         stage = .permission
         Task { @MainActor [weak self] in
             let granted = await AVAudioApplication.requestRecordPermission()
@@ -339,19 +340,23 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
 
     nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker, didCancelFor stream: SCStream?) {
         Task { @MainActor [weak self] in
-            if self?.stage == .picker { self?.end(nil) }
+            if self?.stage == .picker { DevLog.add("capture: picker cancelled"); self?.end(nil) }
         }
     }
     nonisolated func contentSharingPickerStartDidFailWithError(_ error: Error) {
-        Task { @MainActor [weak self] in self?.end(L.t("Couldn’t open screen sharing. Please try again.", "无法打开屏幕共享，请重试。")) }
+        Task { @MainActor [weak self] in
+            DevLog.add("capture: picker failed \((error as NSError).domain) \((error as NSError).code)")
+            self?.end(L.t("Couldn’t open screen sharing. Please try again.", "无法打开屏幕共享，请重试。"))
+        }
     }
     nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter,
                                           for stream: SCStream?) {
         Task { @MainActor [weak self] in
             guard let self, observing, stage != .ended else { return }
-            guard filter.style == .display else { end(L.t("Choose Share Entire Screen to control other apps.", "选择共享整个屏幕，才能控制其他应用。")); return }
-            guard filter.isMicrophoneEnabled else { end(L.t("Turn on Microphone in the sharing panel and try again.", "在共享面板中打开麦克风后重试。")); return }
+            guard filter.style == .display else { DevLog.add("capture: rejected not-whole-display"); end(L.t("Choose Share Entire Screen to control other apps.", "选择共享整个屏幕，才能控制其他应用。")); return }
+            guard filter.isMicrophoneEnabled else { DevLog.add("capture: rejected microphone-off"); end(L.t("Turn on Microphone in the sharing panel and try again.", "在共享面板中打开麦克风后重试。")); return }
             guard stage == .picker else { return }
+            DevLog.add("capture: filter accepted")
             stage = .starting
             await start(filter)
         }
@@ -456,9 +461,11 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
             try await stream.startCapture()
             guard stage == .starting else { try? await stream.stopCapture(); return }
             captureStartedAt = ProcessInfo.processInfo.systemUptime
+            DevLog.add("capture: stream started")
             while stage == .starting {
                 if latestFrame != nil && lastAudioAt > 0 {
                     stage = .live
+                    DevLog.add("capture: ready frame=1 audio=1")
                     onReady?()
                     return
                 }
@@ -489,6 +496,8 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
 
     private func end(_ reason: String?) {
         guard stage != .ended else { return }
+        let tracks = media.map { " frame=\($0.lastFrameAt > 0 ? 1:0) audio=\($0.lastAudioAt > 0 ? 1:0)" } ?? ""
+        DevLog.add("capture: end reason=\(reason ?? "none")\(tracks)")
         let notify = onEnd
         terminate()
         notify?(reason)

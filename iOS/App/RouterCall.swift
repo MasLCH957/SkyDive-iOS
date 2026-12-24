@@ -85,6 +85,8 @@ import Speech
     private(set) var timings = [String]()
     private var quietAt = 0.0
     private var firsts = [Double](), paces = [Double](), answers = 0, requests = 0
+    /// Tool steps executed in this call (a turn can carry several).
+    private var toolSteps = 0
     /// An app its owner named while still talking.
     private var ahead: (app: String, done: Task<Bool, Never>)?
     /// Where the last tap landed (0-1000), marked on the next picture.
@@ -156,6 +158,9 @@ import Speech
         capture = nil
         shown = nil
         http.invalidateAndCancel()
+        let firstNote = RouterTally.middle(firsts).map { String(format: "%.2f", $0) } ?? "-"
+        let eachNote = RouterTally.middle(paces).map { String(format: "%.2f", $0) } ?? "-"
+        DevLog.add("session end model=\(hands.name) tasks=\(requests) turns=\(answers) steps=\(toolSteps) first=\(firstNote) each=\(eachNote) undelivered=\(counters["undelivered", default: 0]) softPaused=\(counters["barge-in", default: 0])")
         if requests > 0 {
             RouterTally.last = RouterTally(model: hands.name, requests: requests, steps: answers, first: RouterTally.middle(firsts), each: RouterTally.middle(paces), dollars: spent)
             requests = 0
@@ -421,6 +426,12 @@ import Speech
     private struct Step { var id = ""; var name = ""; var arguments = ""; var done = false }
     private struct Outcome { let step: Step; let ok: Bool; let note: String }
 
+    /// Log-safe gesture text: typed content must never reach the device log.
+    private func logName(_ gesture: Gesture) -> String {
+        if case let .text(value) = gesture, !value.isEmpty { return "text(\"***\")" }
+        return "\(gesture)"
+    }
+
     private func serve(_ words: String, gate: Gate) async {
         if quietAt == 0 { quietAt = now }
         var opened = ""
@@ -468,6 +479,7 @@ import Speech
                 outcomes.append(result)
                 return true
             }
+            DevLog.add("ask turn=\(turn) history=\(history.count) steps=\(steps.count)")
             do {
                 for try await piece in try ask(history + (kept ? [] : [request]) + [picture], watch: restarts == 0) {
                     if let words = piece.text { text += words }
@@ -640,6 +652,7 @@ import Speech
     }
 
     private func carryOut(_ step: Step, words: String, first: Bool, moved: inout Double, jumped: inout Bool, patience: inout Double, over: inout Bool) async -> Outcome {
+        toolSteps += 1
         DevLog.add("step \(step.name) \(String(DevLog.masked(step.arguments).prefix(160)))")
         let known = ["tap", "press_and_hold", "scroll", "type_text", "open_app", "press", "drag", "wait", "reply", "confirm", "hang_up", "ignore", "zoom"].contains(step.name)
         counters[known ? step.name : "other", default: 0] += 1
@@ -739,7 +752,7 @@ import Speech
             // tunnel. Wait for the channel first; only then wait for a repair,
             // because `clear` cannot become true while `alive` is false.
             if gesture.valid, !alive, active, !Task.isCancelled {
-                DevLog.add("deliver waiting for channel: \(gesture)")
+                DevLog.add("deliver waiting for channel: \(logName(gesture))")
                 let limit = now + 6
                 while !alive, active, now < limit, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(100)) }
                 DevLog.add(alive ? "channel back" : "channel still down")
@@ -769,7 +782,7 @@ import Speech
             // Taps and typing are never retried blindly; an uncertain receipt
             // means the gesture may already have taken effect.
             if receipt == .notSent, gesture.navigation, !Task.isCancelled {
-                DevLog.add("deliver retrying navigation once: \(gesture)")
+                DevLog.add("deliver retrying navigation once: \(logName(gesture))")
                 try? await Task.sleep(for: .milliseconds(600))
                 if alive, !Task.isCancelled {
                     receipt = await send(gesture, with: perform)
@@ -780,15 +793,15 @@ import Speech
             if Task.isCancelled { lastDeliverFailure = "cancelled"; return false }
             switch receipt {
             case .sent:
-                DevLog.add("deliver \(gesture): ok")
+                DevLog.add("deliver \(logName(gesture)): ok")
                 lastDeliverFailure = ""
             case .uncertain:
-                DevLog.add("deliver \(gesture): uncertain (not retried)")
+                DevLog.add("deliver \(logName(gesture)): uncertain (not retried)")
                 lastDeliverFailure = "the phone may have received it, but the receipt was lost; look at the new screen before doing it again"
                 counters["undelivered", default: 0] += 1
                 return false
             case .notSent:
-                DevLog.add("deliver \(gesture): refused before sending")
+                DevLog.add("deliver \(logName(gesture)): refused before sending")
                 if gesture.navigation {
                     lastDeliverFailure = "the phone refused it before sending, even after one retry"
                 } else {
