@@ -18,10 +18,10 @@ import ActivityKit
 /// `flight_bring_back` now exists in Native/Names.rs and is declared in
 /// Native/Context.h (prepare.sh copies that header into App/), so the next
 /// libroamrun_device.a built from source will contain the symbol. There is
-/// deliberately no Swift caller yet, and this gate defaults off. Wiring it
-/// needs changes outside this file: FlightDriver.bringBack(_:) on its
-/// labels queue, plus FlightLive tracking the outside pid and using it as
-/// the goBack() fallback when lastApp is nil (upstream does exactly that).
+/// Swift caller wired 2026-12-24: FlightDriver.bringBack(_:) on its labels
+/// queue, FlightLive tracks the outside pid and uses it as the goBack()
+/// fallback when lastApp is nil (as upstream), gated by this switch which
+/// defaults off. Unverified on device in this fork.
 enum BringBack {
     static let key = "flight.bringBack"
     static let defaultValue = false

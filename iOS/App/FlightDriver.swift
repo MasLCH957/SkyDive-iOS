@@ -176,6 +176,16 @@ final class FlightDriver:@unchecked Sendable {
             return id
         }
     }
+    /// Back to what was in front, known only by its process. The phone's own
+    /// record says which app that is. Without an answer nothing moves.
+    /// Ported from upstream PallavAg/mobile-dive 761c0b7; gated by BringBack.
+    func bringBack(_ pid:Int32)async {
+        await run(on:labels) { [self] in
+            guard !stopped,pid>0,let device=link.device,
+                  let said=flight_bring_back(names.list,device,pid) else {return}
+            rr_string_free(said)
+        }
+    }
     enum Delivery {case sent, changed, uncertain}
     // The only gesture allowed from inside Flight, before the live command
     // channel is armed. The caller has just verified sharing and owner focus.

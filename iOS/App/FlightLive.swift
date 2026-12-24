@@ -64,6 +64,8 @@ import AVFAudio
     private let microphone=MicRoute()
     /// The app Skydive opened last, while it is still the one in front.
     private var lastApp:String?
+    /// The process in front before the owner came here (upstream 761c0b7).
+    private var outside:Int32=0
     private var link:FlightPath?
     private var restoreData=false
     private var connector:FlightConnector?
@@ -156,8 +158,12 @@ import AVFAudio
     /// Back to where Skydive was working, once the owner has answered here.
     private func goBack(){
         guard phase == .live,app.applicationState == .active,let driver else {return}
-        let place=lastApp
-        Task {_=await driver.issue(place==nil ? .home:.open("App"),app:place,before:now+3)}
+        let place=lastApp,pid=outside
+        Task {
+            if let place {_=await driver.issue(.open("App"),app:place,before:now+3)}
+            else if BringBack.enabled(),pid>0 {await driver.bringBack(pid)}
+            else {_=await driver.issue(.home,before:now+3)}
+        }
     }
     /// Without notifications there is no other way to show a question.
     private func comeForward() async {
@@ -264,7 +270,7 @@ import AVFAudio
         phase = .waking;status=L.t("Starting the local connection…", "正在启动本地连接…");fault=nil;lastAnswer=nil
         retiredReads.removeAll();recoveryCount=0
         pending=false;taps=0;events=0;switches=0;frames=0;rejected=0;latencies=[];activeSeconds=0
-        ask=nil;stranger=nil;stuck=false;spoken=0;rejoins=0;lastApp=nil;pausedCall=false
+        ask=nil;stranger=nil;stuck=false;spoken=0;rejoins=0;lastApp=nil;outside=0;pausedCall=false
         launched=now;started=0;lastContext=0;arriving=0;tapped=0;lastAudit=0;revision=0;pid=0
         audit("opening")
         app.isIdleTimerDisabled=test // Auto-Lock would end a download or check.
@@ -698,7 +704,7 @@ import AVFAudio
                capture.latestFrame != nil,now-capture.lastAudioAt<1.6 {
                 try check(id)
                 recovery.restored();recoveryCount=0
-                pid=top;revision=1;changed=departed;lastContext=now;started=now;lineUp=now;askedAt=now;renewedAt=now
+                pid=top;outside=top;revision=1;changed=departed;lastContext=now;started=now;lineUp=now;askedAt=now;renewedAt=now
                 phase = .live;status=""
                 session.changeView(revision,after:departed)
                 session.arm()
@@ -726,6 +732,7 @@ import AVFAudio
         let own=ProcessInfo.processInfo.processIdentifier
         if top != own,pid != own,now>=arriving {lastApp=nil}
         pid=top
+        if top != own,!stuck {outside=top}
         // The switch that asked for this app already began a new view.
         guard force || now>=arriving else {return}
         revision &+= 1;changed=start

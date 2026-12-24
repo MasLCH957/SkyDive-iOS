@@ -678,6 +678,7 @@ private struct SettingsAssistant: View {
     @AppStorage("flight.telemetry") private var telemetry = true
     @AppStorage("flight.replyHistoryOn") private var replyHistory = true
     @AppStorage("flight.usage.budgetEnabled") private var budget = false
+    @AppStorage(BringBack.key) private var bringBack = false
     @State private var entries = SessionMemory.entries
     @State private var clearing = false
     var body: some View {
@@ -720,6 +721,9 @@ private struct SettingsAssistant: View {
             Switch(title: L.key("Local telemetry", "本地遥测"), note: L.key("Task success and latency, on this phone only", "任务成功率与延迟，仅保存在本机"),
                 icon: "chart.bar", hue: .mint, on: $telemetry)
                 .accessibilityIdentifier("flight.telemetry")
+            Switch(title: L.key("Bring previous app back", "切回上一个应用"), note: L.key("After you answer here, return to where it was working", "在此回答后，回到它刚才工作的应用"),
+                icon: "arrow.uturn.backward", hue: .sky, on: $bringBack)
+                .accessibilityIdentifier("flight.bringBack")
             Switch(title: L.key("Monthly budget cap", "月预算上限"), note: L.key("Track usage in the local ledger", "在本地账本中记录用量"),
                 icon: "dollarsign.circle", hue: .sky, on: $budget)
                 .accessibilityIdentifier("flight.budget")

@@ -98,3 +98,8 @@ Live), reusing the existing Gesture/perform channel for tool calls.
 - 已接线：敏感 App 闸门（默认关）+takeover 冻手势、zoom 工具（Router 每请求≤3、Gemini 实时图）、本地 OCR 锚点（默认开可关）、A-B-A-B 循环、历史滞回压缩、用量账本+本月展示+预算开关（默认关）、回复历史、本地遥测+回归集、Siri 短语 AppShortcuts.strings 中英。
 - 上游第二批：Names.rs flight_bring_back 已移植、Context.h 声明、flight.bringBack 默认关；Swift 调用点（FlightDriver/FlightLive outside pid）未接，未验证，open_app 路径需真机回归。
 - 上游第三批：控制中心/Live Activity 只放源码（iOS/Controls/，含 README 启用步骤），不入 project.yml——免费重签下 Keychain group/AppIdentifierPrefix 对不上且后台启动路径未通，强行嵌入会断现有免费构建。CallControl.swift 在主 App 内为 no-op 降级。
+
+## 2026-12-24 上游第二批回前台 App 接线
+- FlightDriver.bringBack(_:)（labels 队列调 flight_bring_back）、FlightLive outside pid 追踪（activate/adopt，stuck 时不更新，与上游一致）、goBack() 在 lastApp 为 nil 时按 pid 回前台，门控 BringBack（flight.bringBack，默认关，设置→助手可开，双语）。
+- 同步 iOS/App/Context.h 与 Native/Context.h（prepare.sh 构建时亦覆盖）。
+- 未验证：真机回前台效果、Names.rs Path 属性对 open_app 的影响，需 Mas 晚上调试。
