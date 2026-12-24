@@ -108,7 +108,10 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                     let destination = lock.withLock { () -> ((Data) -> Void)? in
                         guard let sink else { return nil }
                         audioAt = now
-                        peak = max(volume, peak * 0.86)
+                        // VoiceLight expects a log-normalized level; a raw
+                        // linear peak (speech is ~0.05-0.2) leaves the orb still.
+                        let norm = volume > 0.0001 ? Float(max(0, min(1, (20 * log10(Double(volume)) + 48) / 48))) : 0
+                        peak = max(norm, peak * 0.94)
                         return sink
                     }
                     destination?(data)
