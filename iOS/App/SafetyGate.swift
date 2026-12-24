@@ -24,7 +24,7 @@ import Foundation
 /// 银行地址); the keyword list is the owner's to edit, and an empty stored
 /// list is respected as "match nothing" rather than refilled with defaults.
 enum SensitiveGate {
-    static let key = "flight.sensitiveGate"
+    static let key = "flight.sensitiveGate.v2"
     static let listKey = "flight.sensitiveGate.keywords"
 
     static var enabled: Bool {

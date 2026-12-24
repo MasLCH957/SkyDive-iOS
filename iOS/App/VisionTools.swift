@@ -80,7 +80,7 @@ enum VisionTools {
     /// On unless the owner turns it off; costs nothing but a little time
     /// and prompt text. A Settings toggle can bind to this key later,
     /// the way MarkChoice's does.
-    static let anchorsKey = "flight.ocrAnchors.v2"
+    static let anchorsKey = "flight.ocrAnchors.v3"
     static var anchorsEnabled: Bool {
         UserDefaults.standard.object(forKey: anchorsKey) as? Bool ?? false
     }

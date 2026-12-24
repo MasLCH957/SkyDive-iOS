@@ -689,7 +689,7 @@ private struct SettingsAssistant: View {
     @AppStorage(MarkChoice.key) private var marks = false
     @AppStorage(SessionMemory.switchKey) private var remembers = true
     @AppStorage(ProactiveChoice.key) private var proactive = false
-    @AppStorage("flight.sensitiveGate") private var sensitiveGate = false
+    @AppStorage(SensitiveGate.key) private var sensitiveGate = false
     @AppStorage(VisionTools.anchorsKey) private var ocrAnchors = false
     @AppStorage("flight.telemetry") private var telemetry = true
     @AppStorage("flight.replyHistoryOn") private var replyHistory = true
@@ -727,7 +727,7 @@ private struct SettingsAssistant: View {
                 .accessibilityIdentifier("flight.proactive")
             Switch(title: L.key("Sensitive app gate", "敏感应用闸门"), note: L.key("Banking and payment apps need your takeover", "银行与支付类应用需你接管"),
                 icon: "lock.shield", hue: .rose, on: $sensitiveGate)
-                .accessibilityIdentifier("flight.sensitiveGate")
+                .accessibilityIdentifier(SensitiveGate.key)
             Switch(title: L.key("OCR text anchors", "OCR 文字锚点"), note: L.key("On-device text positions for the model, free", "本机识别文字位置给模型，免费"),
                 icon: "text.viewfinder", hue: .sky, on: $ocrAnchors)
                 .accessibilityIdentifier("flight.ocr")

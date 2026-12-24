@@ -32,7 +32,7 @@ enum DevLog {
             "reflectSlim=\(ReflectChoice.enabled)",
             "proactive=\(ProactiveChoice.enabled)",
             "memory=\(SessionMemory.enabled)",
-            "sensitiveGate=\(UserDefaults.standard.bool(forKey: "flight.sensitiveGate"))",
+            "sensitiveGate=\(SensitiveGate.enabled)",
             "bringBack=\(BringBack.enabled())",
             "version=\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"))",
         ].joined(separator: " ")

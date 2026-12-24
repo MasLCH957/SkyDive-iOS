@@ -68,6 +68,8 @@ import Speech
     /// with no final words). The work itself is frozen, never cancelled here;
     /// the final words go through the usual cancel-and-switch below.
     private var softPaused = false
+    /// Why the last deliver() failed, told to the model verbatim.
+    private var lastDeliverFailure = ""
     /// A typed task: microphone partials must not freeze it.
     private var typedTask = false
     /// Owner said stop by voice; the button shows Resume until they
@@ -280,8 +282,10 @@ import Speech
     /// partial pushes that deadline out, so it lasts while they talk.
     private func noteBargeIn(_ words: String) {
         let plain: String = Self.plain(words)
-        guard work != nil, !typedTask, plain.count >= 2, !echoes(words) else { return }
-        if !softPaused { counters["barge-in", default: 0] += 1; DevLog.add("softPaused on: \(words)") }
+        // Short fragments and TTS echo must not freeze work: require a
+        // real phrase, and any overlap with recent spoken replies counts.
+        guard work != nil, !typedTask, plain.count >= 4, !echoes(words) else { return }
+        if !softPaused { counters["barge-in", default: 0] += 1; DevLog.add("softPaused on (barge-in partial): \(words)") }
         softPaused = true
         softPauseTimer?.cancel()
         softPauseTimer = Task { [weak self] in
@@ -300,8 +304,10 @@ import Speech
     private func echoes(_ heard: String) -> Bool {
         spoken.removeAll { $0.until < now }
         let words = Self.words(heard)
-        guard words.count >= 2 else { return false }
-        return spoken.contains { reply in words.filter(reply.words.contains).count * 4 >= words.count * 3 }
+        guard !words.isEmpty else { return false }
+        // Partials are prefixes of the reply being read aloud, so half
+        // overlap already means echo, not the owner barging in.
+        return spoken.contains { reply in words.filter(reply.words.contains).count * 2 >= words.count }
     }
     private static func words(_ text: String) -> [String] {
         // Chinese has no spaces: each CJK character is its own token, or
@@ -323,7 +329,10 @@ import Speech
     private static func plain(_ text: String) -> String { String(text.lowercased().filter { $0.isLetter || $0.isNumber }) }
 
     private func begin(_ words: String, gate: Gate, keep: Bool = false, typed: Bool = false) {
-        typedTask = typed
+        // Sticky: a voice/eager begin must not clear the typed guard while
+        // typed work is queued or running (that let microphone partials
+        // freeze typed tasks). Cleared when work finishes, in close().
+        if typed { typedTask = true }
         if !keep { early = nil }
         // A new instruction barging in over running work leaves a guard in
         // history (MiniSkydive's recordUserCancellation), so the model
@@ -443,7 +452,13 @@ import Speech
                         // A new step means the one before is complete.
                         for index in 0..<call.index { guard await act(index) else { return } }
                         if let id = call.id, !id.isEmpty { steps[call.index].id = id }
-                        steps[call.index].name += call.name ?? ""
+                        // Some providers resend the full tool name in every
+                        // streaming chunk; appending made "open_appopen_app".
+                        if let chunk = call.name, !chunk.isEmpty {
+                            let have = steps[call.index].name
+                            if have.isEmpty || chunk.hasPrefix(have) { steps[call.index].name = chunk }
+                            else if !have.hasPrefix(chunk) { steps[call.index].name = have + chunk }
+                        }
                         steps[call.index].arguments += call.arguments ?? ""
                         if steps[call.index].arguments.hasSuffix("}"),
                            (try? JSONSerialization.jsonObject(with: Data(steps[call.index].arguments.utf8))) != nil {
@@ -670,7 +685,11 @@ import Speech
             if gestures.contains(where: \.navigation) { jumped = true }
             let ok = await deliver(gestures) { at = $0 }
             moved = at
-            return ok ? outcome(true) : outcome(false, step.name == "open_app" ? "No app opened under that name. Try search." : "It didn't arrive.")
+            if ok { return outcome(true) }
+            if step.name == "open_app" {
+                return outcome(false, "open_app did not open it (\(lastDeliverFailure.isEmpty ? "unknown reason" : lastDeliverFailure)). Do NOT use Home-screen search or tap the search bar. Retry open_app once with the same name; if it fails again, reply that the control channel is down.")
+            }
+            return outcome(false, "It didn't arrive (\(lastDeliverFailure.isEmpty ? "unknown reason" : lastDeliverFailure)).")
         }
     }
 
@@ -691,11 +710,30 @@ import Speech
                 let limit = now + 6
                 while alive, clear?() == false, now < limit, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(60)) }
             }
+            // Channel momentarily down (alive=false): wait for it to come
+            // back and retry, instead of failing the step and leaving the
+            // model to improvise with Home-screen search taps.
+            if gesture.valid, !alive, active, !Task.isCancelled {
+                DevLog.add("deliver waiting for channel: \(gesture)")
+                let limit = now + 8
+                while !alive, active, now < limit, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(120)) }
+                DevLog.add(alive ? "channel back" : "channel still down")
+            }
             each(now)
-            guard gesture.valid, alive, !Task.isCancelled, let perform else { DevLog.add("deliver refused: valid=\(gesture.valid) alive=\(alive)"); return false }
-            let sent = (try? await perform(gesture)) == true
+            guard gesture.valid, alive, !Task.isCancelled, let perform else {
+                lastDeliverFailure = alive ? "invalid gesture" : "control channel down (alive=false) even after waiting"
+                DevLog.add("deliver refused: valid=\(gesture.valid) alive=\(alive)")
+                return false
+            }
+            var sent = (try? await perform(gesture)) == true
+            if !sent, !Task.isCancelled {
+                DevLog.add("deliver retrying once: \(gesture)")
+                try? await Task.sleep(for: .milliseconds(600))
+                if alive { sent = (try? await perform(gesture)) == true }
+            }
             DevLog.add("deliver \(gesture): \(sent ? "ok" : "failed")")
-            guard sent else { counters["undelivered", default: 0] += 1; return false }
+            if sent { lastDeliverFailure = "" }
+            guard sent else { lastDeliverFailure = "control channel did not accept it after a retry"; counters["undelivered", default: 0] += 1; return false }
         }
         return true
     }
