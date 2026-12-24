@@ -216,18 +216,63 @@ enum RouterCatalog {
     @MainActor static func credit() async -> Double? {
         let provider = RouterSetup.saved.provider
         guard provider.isDeepSeek, let key = RouterVault.read() else { return nil }
-        guard let (data, response) = try? await about(key, provider: provider),
+        guard let url = provider.balanceURL,
+              let (data, response) = try? await about(key, url: url),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let infos = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["balance_infos"] as? [[String: Any]]
         else { return nil }
         return infos.compactMap { Double($0["total_balance"] as? String ?? "") }.first
     }
     static func accepts(_ key: String, provider: APIProvider) async throws -> Bool {
-        (try await about(key, provider: provider).1 as? HTTPURLResponse)?.statusCode == 200
+        if (try await about(key, provider: provider).1 as? HTTPURLResponse)?.statusCode == 200 { return true }
+        guard provider.isDeepSeek, let url = provider.balanceURL else { return false }
+        return (try await about(key, url: url).1 as? HTTPURLResponse)?.statusCode == 200
+    }
+    /// Test the connection and fetch model ids in one GET {base}/models.
+    /// Throws GlideError with status/server message; never logs the key.
+    static func fetchModels(_ key: String, provider: APIProvider) async throws -> [String] {
+        guard let url = provider.modelsURL, !provider.root.isEmpty else {
+            throw GlideError.account(L.t("That base URL isn’t a web address.", "该基础 URL 不是有效的网址。"))
+        }
+        let (data, response) = try await about(key, url: url)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else {
+            let detail = serverMessage(data)
+            let base = L.t("\(provider.name) answered HTTP \(status).", "\(provider.name) 返回 HTTP \(status)。")
+            throw GlideError.account(detail.isEmpty ? base : base + " " + detail)
+        }
+        return parseModelIDs(data)
+    }
+    /// data[].id (OpenAI/JetHub/OpenRouter/DeepSeek); also tolerates
+    /// data as plain strings and a top-level models array.
+    static func parseModelIDs(_ data: Data) -> [String] {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return [] }
+        var ids: [String] = []
+        for key in ["data", "models"] {
+            if let rows = root[key] as? [[String: Any]] {
+                ids += rows.compactMap { ($0["id"] as? String) ?? ($0["name"] as? String) }
+            } else if let rows = root[key] as? [String] {
+                ids += rows
+            }
+        }
+        var seen = Set<String>()
+        return ids.map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+            .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+    private static func serverMessage(_ data: Data) -> String {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return "" }
+        if let error = root["error"] as? [String: Any], let message = error["message"] as? String { return message }
+        if let message = root["error"] as? String { return message }
+        if let message = root["message"] as? String { return message }
+        return ""
     }
     private static func about(_ key: String, provider: APIProvider) async throws -> (Data, URLResponse) {
         guard let url = provider.checkURL else { throw GlideError.account(L.t("That base URL isn’t a web address.", "该基础 URL 不是有效的网址。")) }
-        var request = URLRequest(url: url, timeoutInterval: 10)
+        return try await about(key, url: url)
+    }
+    private static func about(_ key: String, url: URL) async throws -> (Data, URLResponse) {
+        var request = URLRequest(url: url, timeoutInterval: 15)
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         return try await URLSession(configuration: .ephemeral).data(for: request)
     }

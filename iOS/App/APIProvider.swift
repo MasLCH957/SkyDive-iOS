@@ -46,8 +46,12 @@ struct APIProvider: Codable, Identifiable, Equatable, Sendable {
     }
     func url(_ path: String) -> URL? { URL(string: root + path) }
     var chatURL: URL? { url("/chat/completions") }
-    /// Where a key is checked: DeepSeek reports a balance, every other
-    /// OpenAI-compatible service lists its models.
-    var checkURL: URL? { isDeepSeek ? url("/user/balance") : url("/models") }
+    /// Model list: every OpenAI-compatible gateway (JetHub included)
+    /// answers GET {base}/models with data[].id.
+    var modelsURL: URL? { url("/models") }
+    var balanceURL: URL? { url("/user/balance") }
+    /// Where a key is checked: models first for everyone; DeepSeek can
+    /// fall back to its balance report.
+    var checkURL: URL? { modelsURL }
     var ready: Bool { chatURL != nil && !root.isEmpty && !model.trimmingCharacters(in: .whitespaces).isEmpty }
 }

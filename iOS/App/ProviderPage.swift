@@ -10,6 +10,8 @@ struct ProviderPage: View {
     @State private var note: String?
     @State private var good = false
     @State private var testing = false
+    @State private var models: [String] = []
+    @State private var modelSearch = ""
 
     var body: some View {
         ChoicePage(title: L.key("API provider", "API 提供商")) {
@@ -45,6 +47,27 @@ struct ProviderPage: View {
                 field(L.key("Base URL", "基础 URL"), text: $draft.baseURL)
                 field(L.key("Model", "模型"), text: $draft.model)
             }
+            if !models.isEmpty {
+                FlightSection(title: L.key("Models from \(draft.name)", "\(draft.name) 的模型"), footer: L.key("Pick one, or type a model name above. It must support image input and tool calls.", "点选一个，或在上方手动输入模型名。模型必须支持图片输入和工具调用。"), inset: 18) {
+                    field(L.key("Search", "搜索"), text: $modelSearch)
+                    ForEach(filteredModels, id: \.self) { id in
+                        Button { draft.model = id } label: {
+                            FlightRow(title: "\(id)", icon: "cpu", hue: .sky) {
+                                if id == draft.model {
+                                    Image(systemName: "checkmark").font(.body.weight(.semibold))
+                                        .foregroundStyle(FlightPalette.sea)
+                                }
+                            }
+                        }
+                        .buttonStyle(RowButton()).accessibilityIdentifier("ai.provider.model.\(id)")
+                    }
+                    if filteredModels.isEmpty {
+                        Text(L.t("No model matches “\(modelSearch)”.", "没有模型匹配“\(modelSearch)”。"))
+                            .font(.footnote).foregroundStyle(FlightPalette.detail)
+                            .padding(.horizontal, 18).padding(.vertical, 10)
+                    }
+                }
+            }
             FlightSection(footer: L.key("Copy your API key first, then paste it here. It is stored in this phone’s Keychain.", "先复制 API 密钥，再粘贴到这里。密钥保存在这台手机的钥匙串中。"), inset: 18) {
                 Button { paste() } label: {
                     FlightRow(title: L.key("Paste API key", "粘贴 API 密钥"),
@@ -54,7 +77,7 @@ struct ProviderPage: View {
                 .buttonStyle(RowButton()).accessibilityIdentifier("ai.provider.key")
                 Button { test() } label: {
                     FlightRow(title: testing ? L.key("Testing…", "测试中…") : L.key("Test connection", "测试连接"),
-                              note: L.key("Checks the key against \(draft.name)", "向 \(draft.name) 验证密钥"), icon: "antenna.radiowaves.left.and.right", hue: .sky)
+                              note: L.key("Tests the key and fetches the model list", "验证密钥并获取模型列表"), icon: "antenna.radiowaves.left.and.right", hue: .sky)
                 }
                 .buttonStyle(RowButton()).disabled(testing).accessibilityIdentifier("ai.provider.test")
                 if setup.providers.count > 1, setup.providers.contains(where: { $0.id == draft.id }) {
@@ -83,9 +106,16 @@ struct ProviderPage: View {
         }
         .padding(.horizontal, 18).padding(.vertical, 13)
     }
+    private var filteredModels: [String] {
+        let query = modelSearch.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return models }
+        return models.filter { $0.localizedCaseInsensitiveContains(query) }
+    }
     private func pick(_ provider: APIProvider) {
         draft = provider
         note = nil
+        models = []
+        modelSearch = ""
     }
     private func save() {
         var next = setup
@@ -112,8 +142,8 @@ struct ProviderPage: View {
         }
     }
     private func test() {
-        guard draft.ready else {
-            note = L.t("Fill in the base URL and model first.", "请先填写基础 URL 和模型。")
+        guard !draft.root.isEmpty, draft.modelsURL != nil else {
+            note = L.t("Fill in the base URL first.", "请先填写基础 URL。")
             good = false
             return
         }
@@ -127,11 +157,22 @@ struct ProviderPage: View {
         let target = draft
         Task {
             do {
-                let ok = try await RouterCatalog.accepts(key, provider: target)
-                note = ok ? L.t("\(target.name) accepted the key.", "\(target.name) 已接受该密钥。") : L.t("\(target.name) didn’t accept that key.", "\(target.name) 未接受该密钥。")
-                good = ok
+                let found = try await RouterCatalog.fetchModels(key, provider: target)
+                models = found
+                if found.isEmpty {
+                    note = L.t("Connected, but \(target.name) listed no models. Type the model name manually above; it must support image input and tool calls.", "连接成功，但 \(target.name) 没有返回模型列表。请在上方手动输入模型名；模型必须支持图片输入和工具调用。")
+                    good = false
+                } else {
+                    note = L.t("Connected. \(found.count) models found — pick one below.", "连接成功，找到 \(found.count) 个模型，请在下方点选。")
+                    good = true
+                }
             } catch {
-                note = L.t("Couldn’t reach \(target.name). Check the base URL and your connection.", "无法连接 \(target.name)，请检查基础 URL 和网络连接。")
+                models = []
+                if let glide = error as? GlideError {
+                    note = glide.message + " " + L.t("You can still type the model name manually.", "你仍可手动输入模型名。")
+                } else {
+                    note = L.t("Couldn’t reach \(target.name): \(error.localizedDescription) Check the base URL and your connection, or type the model name manually.", "无法连接 \(target.name)：\(error.localizedDescription) 请检查基础 URL 和网络连接，或手动输入模型名。")
+                }
                 good = false
             }
             testing = false
