@@ -54,3 +54,9 @@ Spoken replies use FluidAudio by FluidInference and Paradee-8M by Sahil Mahendra
 
 Keyboard layouts are adapted from Unicode CLDR release 43, keyboards/osx.
 See iOS/App/Unicode-License.txt for the copyright notice and license.
+
+SkyDive
+Maintained by Mas (MasLCH957). Fork of PallavAg/mobile-dive (Apache-2.0) with
+interface adapted from JuanQuenga/skydive-ios (Apache-2.0, Raynan Wuyep and
+cell-use contributors) and agent pieces adapted from MiG-NJU/MiniSkydive
+(Apache-2.0). See CREDITS.md.
