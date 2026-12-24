@@ -35,7 +35,7 @@ struct FlightPage<Content: View, Bottom: View>: View {
                 }
             }
         }
-        .foregroundStyle(FlightPalette.ink).tint(FlightPalette.ink)
+        .foregroundStyle(FlightPalette.ink).tint(FlightPalette.action)
         .multilineTextAlignment(.leading)
         .presentationDragIndicator(.visible)
     }
@@ -59,7 +59,7 @@ struct FlightSection<Content: View>: View {
     var title: LocalizedStringKey?
     var footer: LocalizedStringKey?
     /// Where the lines between rows begin: past the icon, or at the text.
-    var inset: CGFloat = 64
+    var inset: CGFloat = 52
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -68,18 +68,20 @@ struct FlightSection<Content: View>: View {
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(FlightPalette.detail)
                     .padding(.horizontal, 16).accessibilityAddTraits(.isHeader)
             }
+            // Legacy settings are a native grouped Form; sections keep the
+            // same bindings and rows, dressed as Form groups.
             VStack(spacing: 0) {
                 Group(subviews: content) { rows in
                     ForEach(rows) { row in
                         if row.id != rows.first?.id {
-                            Rectangle().fill(FlightPalette.ink.opacity(0.07)).frame(height: 1).padding(.leading, inset)
+                            Divider().padding(.leading, inset)
                         }
                         row
                     }
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-            .flightCard()
+            .background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             if let footer {
                 Text(footer).font(.footnote).foregroundStyle(FlightPalette.detail).lineSpacing(2)
                     .padding(.horizontal, 16).fixedSize(horizontal: false, vertical: true)
@@ -114,11 +116,8 @@ struct FlightRow<Trailing: View>: View {
         let layout = type.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
         HStack(spacing: 14) {
-            Image(systemName: icon).font(.system(size: 16, weight: .semibold)).foregroundStyle(FlightPalette.ink)
-                .frame(width: 34, height: 34)
-                .background(
-                    LinearGradient(colors: hue.colors, startPoint: .topLeading, endPoint: .bottomTrailing),
-                    in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            Image(systemName: icon).font(.system(size: 17, weight: .regular)).foregroundStyle(FlightPalette.action)
+                .frame(width: 28, height: 28)
                 .accessibilityHidden(true)
             layout {
                 VStack(alignment: .leading, spacing: 2) {
@@ -131,7 +130,7 @@ struct FlightRow<Trailing: View>: View {
                 trailing
             }
         }
-        .padding(.horizontal, 15).padding(.vertical, 11).frame(minHeight: 58).contentShape(Rectangle())
+        .padding(.horizontal, 16).padding(.vertical, 10).frame(minHeight: 52).contentShape(Rectangle())
     }
 }
 extension FlightRow where Trailing == EmptyView {

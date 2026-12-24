@@ -88,8 +88,8 @@ struct FlightGuide: View {
                         if !model.supportStep.busy {
                             SetupSteps(step: step, finished: complete)
                         }
-                        Text(title).font(.system(.title, design: .default, weight: .bold))
-                            .tracking(-0.8).multilineTextAlignment(.center)
+                        Text(title).font(.system(size: 30, weight: .bold))
+                            .tracking(-0.9).multilineTextAlignment(.center)
                             .lineLimit(nil).fixedSize(horizontal: false, vertical: true)
                             .accessibilityAddTraits(.isHeader).padding(.top, 20)
                             .padding(.horizontal, 18)
@@ -103,8 +103,8 @@ struct FlightGuide: View {
                                 .animation(reduced ? nil : .easeOut(duration: 0.23), value: value)
                         } else {
                             Text(subtitle).font(.body).foregroundStyle(FlightPalette.detail)
-                                .lineSpacing(3).frame(maxWidth: 360).fixedSize(horizontal: false, vertical: true)
-                                .padding(.horizontal, 30).padding(.top, 12)
+                                .lineSpacing(3).frame(maxWidth: 320).fixedSize(horizontal: false, vertical: true)
+                                .padding(.horizontal, 24).padding(.top, 12)
                             if let fault {
                                 FaultSteps(fault: fault).padding(.horizontal, 22).padding(.top, 20)
                             }
@@ -148,7 +148,7 @@ struct FlightGuide: View {
                     mainButton
                     if !type.isAccessibilitySize { footer }
                 }
-                .frame(maxWidth: 370).padding(.horizontal, 22).padding(.top, 6).padding(.bottom, 16)
+                .frame(maxWidth: 380).padding(.horizontal, 24).padding(.top, 6).padding(.bottom, 16)
             }
             .animation(reduced ? nil : .easeInOut(duration: 0.36), value: step)
             .animation(reduced ? nil : .easeInOut(duration: 0.25), value: offer)

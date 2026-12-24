@@ -87,13 +87,13 @@ struct LiveView: View {
                 } else {
                     if settled { MakerLinks().padding(.top, 12) }
                     ScrollView {
-                        VStack(spacing: 32) {
+                        VStack(spacing: 0) {
                             orb
                             message
                             if typeSize.isAccessibilitySize { disclosure }
                         }
-                        .frame(maxWidth: 390).frame(maxWidth: .infinity)
-                        .padding(.horizontal, 22).padding(.vertical, 18)
+                        .frame(maxWidth: 380).frame(maxWidth: .infinity)
+                        .padding(.horizontal, 24).padding(.vertical, 18)
                     }
                     .scrollBounceBehavior(.basedOnSize)
                     .defaultScrollAnchor(.center, for: .alignment)
@@ -101,8 +101,8 @@ struct LiveView: View {
                         action
                         if !typeSize.isAccessibilitySize { disclosure }
                     }
-                    .frame(maxWidth: 370)
-                    .padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 16)
+                    .frame(maxWidth: 380)
+                    .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 16)
                 }
             }
             .multilineTextAlignment(.center)
@@ -122,6 +122,8 @@ struct LiveView: View {
         }
         .preferredColorScheme(.light)
         .tint(FlightPalette.action)
+        .sensoryFeedback(.impact(weight: .light, intensity: 0.75), trigger: live) { was, now in !was && now }
+        .sensoryFeedback(.impact(weight: .medium, intensity: 0.85), trigger: live) { was, now in was && !now }
         .sheet(item: $sheet, onDismiss: finishSheet) { panel in
             Group {
                 switch panel {
@@ -199,14 +201,15 @@ struct LiveView: View {
     }
 
     private var header: some View {
+        // Legacy top bar: plain icon buttons flanking a centered mark + name.
         HStack {
-            tool(.settings, "gearshape")
+            tool(.help, "questionmark.circle")
             Spacer(minLength: 4)
-            HStack(spacing: 5) {
-                FlightPointer().fill(FlightPalette.ink).frame(width: 20, height: 20).accessibilityHidden(true)
-                Text("SkyDive").font(.title3.weight(.bold)).tracking(-0.65)
-                    .lineLimit(1).minimumScaleFactor(0.72).accessibilityAddTraits(.isHeader)
-            }.padding(.trailing, 5)
+            HStack(spacing: 7) {
+                Image("SkydiveMark").resizable().frame(width: 23, height: 23).accessibilityHidden(true)
+                Text("SkyDive").font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.72)
+                    .accessibilityAddTraits(.isHeader)
+            }
             Spacer(minLength: 4)
             if guided && setup.paired && model.signedIn && model.supportStep != .offer && !model.needsPairing
                 && !setup.repairSuggested
@@ -216,13 +219,12 @@ struct LiveView: View {
                     model.dismissError()
                     completedSetup = true
                 } label: {
-                    Image(systemName: "xmark").font(.system(size: 16, weight: .semibold)).frame(
-                        width: 46, height: 46)
-                }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: Circle())
+                    Image(systemName: "xmark").font(.title3).padding(12)
+                }.buttonStyle(.plain)
                     .disabled(!idle).opacity(idle ? 1 : 0).accessibilityHidden(!idle)
                     .accessibilityLabel("Close setup").accessibilityIdentifier("flight.skip")
             } else {
-                tool(.help, "questionmark")
+                tool(.settings, "gearshape")
             }
         }.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
@@ -230,15 +232,15 @@ struct LiveView: View {
         Button {
             sheet = panel
         } label: {
-            Image(systemName: icon).font(.system(size: 18, weight: .medium)).frame(width: 46, height: 46)
+            Image(systemName: icon).font(.title3).padding(12)
         }
-        .buttonStyle(.plain).glassEffect(.regular.interactive(), in: Circle())
+        .buttonStyle(.plain)
         .disabled(!idle).opacity(idle ? 1 : 0).accessibilityHidden(!idle)
         .accessibilityLabel(panel.rawValue)
         .accessibilityIdentifier(panel == .settings ? "flight.settings" : "flight.help")
     }
     private var orb: some View {
-        let size: CGFloat = typeSize.isAccessibilitySize ? 108 : answer != nil || interrupted ? 136 : live && (said != nil || model.ask != nil) ? 116 : 187
+        let size: CGFloat = typeSize.isAccessibilitySize ? 108 : answer != nil || interrupted ? 140 : live && (said != nil || model.ask != nil) ? 128 : 180
         return FlightCloud(
             symbol: interrupted ? "exclamationmark" : nil,
             level: level, live: live, moving: !idle, paused: paused
@@ -252,7 +254,7 @@ struct LiveView: View {
         }
         .sensoryFeedback(.impact(weight: .light), trigger: turns)
         .modifier(FlightBob(on: idle && !interrupted && !paused))
-        .padding(.bottom, 10)
+        .padding(.bottom, 28)
     }
     /// Put away the last answer, error or check and return to "Ready when you are".
     private func reset() {
@@ -315,7 +317,7 @@ struct LiveView: View {
                     .accessibilityAction(named: "Clear answer", reset)
                     .accessibilityIdentifier("flight.answer")
             } else {
-                Text(headline).font(.largeTitle.weight(.bold)).tracking(-1.15)
+                Text(headline).font(.system(size: 30, weight: .bold)).tracking(-0.9)
                     .accessibilityAddTraits(.isHeader)
                 if let ask = model.ask, live {
                     consent(ask)
@@ -329,8 +331,8 @@ struct LiveView: View {
                     Text(detail).font(.body).foregroundStyle(FlightPalette.detail)
                         .lineLimit(1).minimumScaleFactor(0.6)
                 } else {
-                    Text(detail).font(.body).foregroundStyle(FlightPalette.detail).lineSpacing(2)
-                        .frame(maxWidth: 324).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).font(.body).foregroundStyle(FlightPalette.detail).lineSpacing(3)
+                        .frame(maxWidth: 320).fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                 }
                 if settled && !model.checked {
                     SpeakSwitch().multilineTextAlignment(.leading).flightCard(radius: 22)
@@ -431,13 +433,13 @@ struct LiveView: View {
         Button(action: perform) {
             HStack(spacing: 10) {
                 Image(systemName: icon).foregroundStyle(
-                    live ? Color(red: 1, green: 0.49, blue: 0.55) : secondary ? FlightPalette.ink : .white
+                    secondary && !live ? FlightPalette.ink : .white
                 )
                 .accessibilityHidden(true)
                 Text(name)
             }
         }
-        .buttonStyle(FlightButton(secondary && !live ? .quiet : .primary))
+        .buttonStyle(FlightButton(live ? .danger : secondary ? .quiet : .primary))
         .accessibilityIdentifier("flight." + id)
     }
     private var disclosure: some View {

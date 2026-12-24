@@ -83,9 +83,9 @@ struct SettingsPage: View {
                 }
             }
             SettingsPrivacy(paired: paired, signedIn: signedIn, brain: brain, forget: { go(.forget) }, signOut: signOut)
-            FlightSection(title: "About", footer: "Maintained by Mas (MasLCH957). Fork of PallavAg/mobile-dive with MiniSkydive brain pieces (MiG-NJU/MiniSkydive, Apache-2.0).") {
-                Outside(title: "GitHub", note: "MasLCH957/mobile-dive", icon: "chevron.left.forwardslash.chevron.right", hue: .sky,
-                    link: URL(string: "https://github.com/MasLCH957/mobile-dive")!)
+            FlightSection(title: "About", footer: "Maintained by Mas (MasLCH957). Fork of PallavAg/mobile-dive with MiniSkydive brain pieces (MiG-NJU/MiniSkydive, Apache-2.0). Interface adapted from JuanQuenga/skydive-ios (Apache-2.0).") {
+                Outside(title: "GitHub", note: "MasLCH957/SkyDive-iOS", icon: "chevron.left.forwardslash.chevron.right", hue: .sky,
+                    link: URL(string: "https://github.com/MasLCH957/SkyDive-iOS")!)
                 Outside(title: "Upstream", note: "PallavAg/mobile-dive", icon: "chevron.left.forwardslash.chevron.right", hue: .sky,
                     link: URL(string: "https://github.com/PallavAg/mobile-dive")!)
                 Outside(title: "X", note: "@pallavmac", icon: "at", hue: .lilac, link: URL(string: "https://x.com/pallavmac")!)
@@ -118,7 +118,7 @@ private struct SettingsSummary: View {
     }
     var body: some View {
         HStack(spacing: 16) {
-            FlightCloud(symbol: paired && signedIn && !muted ? "checkmark" : nil, paused: true).frame(width: 74, height: 74)
+            SkydiveEmblem(size: 64, compact: true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(words.title).font(.title2.weight(.bold)).tracking(-0.6).accessibilityAddTraits(.isHeader)
                 Text(words.note).font(.subheadline).foregroundStyle(FlightPalette.detail)

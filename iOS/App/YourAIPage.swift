@@ -47,7 +47,7 @@ private struct Choice: View {
             }
             .padding(.horizontal, 18).padding(.vertical, 14).contentShape(Rectangle())
             .flightCard()
-            .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(FlightPalette.sea.opacity(chosen ? 0.6 : 0), lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(FlightPalette.action.opacity(chosen ? 0.6 : 0), lineWidth: 1.5))
         }
         .buttonStyle(.plain).accessibilityAddTraits(chosen ? .isSelected : []).accessibilityIdentifier(id)
     }

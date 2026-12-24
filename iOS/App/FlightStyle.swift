@@ -1,11 +1,14 @@
 import SwiftUI
 
+/// Legacy (JuanQuenga/skydive-ios) palette: deep ink, one blue, pale sky.
 enum FlightPalette {
-    static let ink = Color(red: 0.058, green: 0.085, blue: 0.215)
-    static let detail = Color(red: 0.278, green: 0.325, blue: 0.446)
-    static let action = Color(red: 0.185, green: 0.275, blue: 0.796)
-    static let sea = Color(red: 0.012, green: 0.413, blue: 0.395)
-    static let sheet = Color(red: 0.958, green: 0.966, blue: 0.997)
+    static let ink = Color(red: 0.09, green: 0.16, blue: 0.26)
+    static let detail = Color(red: 0.09, green: 0.16, blue: 0.26).opacity(0.73)
+    static let action = Color(red: 0.14, green: 0.35, blue: 0.88)
+    static let sea = Color(red: 0.14, green: 0.35, blue: 0.88)
+    static let sheet = Color(red: 0.98, green: 0.99, blue: 1)
+    static let skyTop = Color(red: 0.88, green: 0.94, blue: 1)
+    static let grouped = Color(red: 0.949, green: 0.949, blue: 0.969)
 }
 
 /// A quiet lower edge keeps the fixed call controls readable, even on a short screen.
@@ -13,32 +16,16 @@ struct FlightSky: View {
     /// Behind pages that are for reading.
     var calm = false
     var body: some View {
-        GeometryReader { geo in
-            let r = min(geo.size.width, geo.size.height * 0.68)
-            ZStack {
-                LinearGradient(
-                    colors: [Color("LaunchInk"), .white, FlightPalette.sheet],
-                    startPoint: .top, endPoint: .bottom)
-                Group {
-                    RadialGradient(
-                        colors: [Color(red: 0.70, green: 1, blue: 0.98), .clear],
-                        center: UnitPoint(x: 0, y: calm ? 0 : 0.28), startRadius: 0, endRadius: r * 0.82)
-                    RadialGradient(
-                        colors: [Color(red: 0.84, green: 0.82, blue: 1), .clear],
-                        center: UnitPoint(x: 1.09, y: calm ? 0.06 : 0.34), startRadius: 0, endRadius: r * 0.77)
-                    RadialGradient(
-                        colors: [Color(red: 1, green: 0.9, blue: 0.97), .clear],
-                        center: UnitPoint(x: 0.83, y: 0.52), startRadius: 0, endRadius: r * 0.56)
-                }
-                .opacity(calm ? 0.7 : 1)
-            }
-        }
-        .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+        LinearGradient(
+            colors: calm ? [FlightPalette.grouped, FlightPalette.grouped]
+                : [FlightPalette.skyTop, FlightPalette.sheet],
+            startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
 struct FlightButton: ButtonStyle {
-    enum Tone { case primary, quiet }
+    enum Tone { case primary, quiet, danger }
     let tone: Tone
     /// For the one button that starts a call.
     let large: Bool
@@ -51,13 +38,25 @@ struct FlightButton: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let quiet = tone == .quiet
+        // Legacy capsule: three-stop blue gradient, white rim, blue shadow;
+        // red gradient while a session is live (danger tone).
+        let fill: [Color] = tone == .danger
+            ? [Color(red: 0.85, green: 0.17, blue: 0.23), Color(red: 0.72, green: 0.08, blue: 0.17)]
+            : [Color(red: 0.07, green: 0.42, blue: 0.92), FlightPalette.action, Color(red: 0.18, green: 0.23, blue: 0.78)]
         configuration.label
             .font(large ? .title3.weight(.semibold) : .headline).multilineTextAlignment(.center)
-            .padding(.horizontal, 20).padding(.vertical, 14)
-            .frame(maxWidth: .infinity, minHeight: large ? 64 : 60)
+            .padding(.horizontal, 20).padding(.vertical, 15)
+            .frame(maxWidth: .infinity, minHeight: 60)
             .foregroundStyle(quiet ? FlightPalette.ink : .white)
-            .background(quiet ? Color.white.opacity(0.94) : FlightPalette.ink, in: Capsule())
-            .overlay(Capsule().stroke(FlightPalette.ink.opacity(quiet ? 0.12 : 0), lineWidth: 1))
+            .background {
+                if quiet {
+                    Capsule().fill(Color.white.opacity(0.85))
+                } else {
+                    Capsule().fill(LinearGradient(colors: fill, startPoint: .topLeading, endPoint: .bottomTrailing))
+                }
+            }
+            .overlay(Capsule().strokeBorder(quiet ? FlightPalette.ink.opacity(0.08) : .white.opacity(0.24), lineWidth: 1))
+            .shadow(color: quiet ? .clear : (tone == .danger ? Color.red : FlightPalette.action).opacity(0.20), radius: 14, y: 7)
             .contentShape(Capsule())
             .scaleEffect(configuration.isPressed && !reduced ? 0.975 : 1)
             .opacity(!enabled ? 0.5 : configuration.isPressed ? 0.82 : 1)
