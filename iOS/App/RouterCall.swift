@@ -446,7 +446,7 @@ import Speech
         body.removeValue(forKey: "tool_choice")
         body["stream"] = false
         body["max_tokens"] = 512
-        guard let chat = setup.provider.chatURL else { throw GlideError.account("The API base URL is not valid. Check it in Settings.") }
+        guard let chat = setup.provider.chatURL else { return nil }
         var request = URLRequest(url: chat, timeoutInterval: 20)
         request.httpMethod = "POST"
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
