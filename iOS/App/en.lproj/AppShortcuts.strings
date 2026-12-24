@@ -1,0 +1,7 @@
+/* App Shortcut phrases (Siri). Keys are the English source phrases from
+   StartAction.swift with \(.applicationName) spelled ${applicationName};
+   every value must keep the ${applicationName} placeholder. */
+"Start ${applicationName}" = "Start ${applicationName}";
+"Start a call with ${applicationName}" = "Start a call with ${applicationName}";
+"Talk to ${applicationName}" = "Talk to ${applicationName}";
+"Start a Call" = "Start a Call";

@@ -48,6 +48,8 @@ import Speech
     /// The app or screen in front, as FlightLive counts them.
     private var view: UInt64 = 0
     private var shown: (image: CGImage, view: UInt64, size: (Double, Double))?
+    private var pendingZoom: VisionTools.ZoomResult?
+    private var zoomCount = 0
     private var excused = false
     private var changedAt = 0.0, seenAt = 0.0, seen = [UInt8]()
     /// Tests with a slow camera wait longer.
@@ -500,9 +502,7 @@ import Speech
     }
     /// Old requests go first, and a result never without its step.
     private func trim() {
-        var rest = Array(history.suffix(90))
-        while let first = rest.first, first["role"] as? String != "user" { rest.removeFirst() }
-        history = rest
+        history = MiniBrain.compressedMessages(history)
     }
     /// The whole system line for a slim reflection. Model-facing, so English.
     private static let reflectSystem: String = """
@@ -551,6 +551,7 @@ import Speech
         return MiniBrain.parseDecision(content)
     }
     private func tell(_ words: String) {
+        ReplyHistory.add(words)
         lastTold = words
         line.said(words, question: words.hasSuffix("?"))
         if SpeechChoice.aloud {
@@ -561,9 +562,18 @@ import Speech
     }
 
     private func carryOut(_ step: Step, words: String, first: Bool, moved: inout Double, jumped: inout Bool, patience: inout Double, over: inout Bool) async -> Outcome {
-        let known = ["tap", "press_and_hold", "scroll", "type_text", "open_app", "press", "drag", "wait", "reply", "confirm", "hang_up", "ignore"].contains(step.name)
+        let known = ["tap", "press_and_hold", "scroll", "type_text", "open_app", "press", "drag", "wait", "reply", "confirm", "hang_up", "ignore", "zoom"].contains(step.name)
         counters[known ? step.name : "other", default: 0] += 1
         func outcome(_ ok: Bool, _ note: String = "") -> Outcome { Outcome(step: step, ok: ok, note: note) }
+        if step.name == "open_app",
+           case .pauseForTakeover(let keyword, let message) = SensitiveGate.decision(text: step.arguments) {
+            _ = TakeoverGate.shared.requestForSensitive(keyword: keyword)
+            tell(message)
+            return outcome(false, "Sensitive app gate: the owner must take over for this app. Wait for them, do not retry.")
+        }
+        if TakeoverGate.shared.blocksActions, step.name != "reply", step.name != "ignore" {
+            return outcome(false, "The owner has taken over. Wait until they hand back.")
+        }
         switch PhoneMove.read(step.name, step.arguments.isEmpty ? "{}" : step.arguments, size: hands.pixels ? shown?.size ?? (1000, 1000) : (1000, 1000)) {
         case .refused(let why): return outcome(false, why)
         case .ignore: over = true; ignored = true; return outcome(true)
@@ -577,6 +587,17 @@ import Speech
             if PhoneMove.farewell(quoted, heard: words), line.mayHangUp() { over = true; onHangup?(); return outcome(true) }
             return outcome(false, "The owner didn't ask to end the call.")
         case .look(let seconds): patience = seconds; return outcome(true)
+        case .zoom(let rect):
+            guard zoomCount < 3 else { return outcome(false, "Zoom limit for this request reached. Act on what you can see.") }
+            guard let image = capture?.latestFrame else { return outcome(false, "No screen picture yet.") }
+            let zoom = await Task.detached(priority: .userInitiated) {
+                VisionTools.zoomJPEG(image, rect: rect)
+            }.value
+            guard let zoom else { return outcome(false, "That zoom area was not usable.") }
+            zoomCount += 1
+            pendingZoom = zoom
+            let scale: (Double, Double) = hands.pixels ? (shown?.size ?? (1000, 1000)) : (1000, 1000)
+            return outcome(true, VisionTools.zoomNote(zoom, scale: scale))
         case .tap(let x, let y):
             #if DEBUG
             timings.append("tap \(step.arguments)")
@@ -618,7 +639,7 @@ import Speech
             // Barge-in freeze: the owner is speaking over this work, so
             // nothing more goes to the phone. Checked per gesture, so a
             // batch already under way stops at the next step.
-            guard !softPaused else { return false }
+            guard !softPaused, !TakeoverGate.shared.blocksActions else { return false }
             // Nothing was sent yet, so waiting for a repair is safe.
             if !gesture.navigation {
                 let limit = now + 6
@@ -739,6 +760,11 @@ import Speech
     }
     /// `step` is when the last step was sent, if the picture is to show its result.
     private func picture(after step: Double? = nil) async -> [String: Any]? {
+        if let zoom = pendingZoom {
+            pendingZoom = nil
+            let scale: (Double, Double) = hands.pixels ? (shown?.size ?? (1000, 1000)) : (1000, 1000)
+            return VisionTools.openAIMessage(zoom, scale: scale)
+        }
         guard let capture, let image = capture.latestFrame, ScreenFrame.hasContrast(image) else { return nil }
         let view = view, side = setup.pictureSide
         let mark = MarkChoice.enabled, tap = lastTap
@@ -747,10 +773,13 @@ import Speech
         }).value else { return nil }
         shown = (image, view, (Double(photo.width), Double(photo.height)))
         counters["pictures", default: 0] += 1
+        let anchors = await VisionTools.anchors(in: image)
+        let anchorText = VisionTools.anchorPrompt(anchors, scale: hands.pixels ? (Double(photo.width), Double(photo.height)) : (1000, 1000))
         return ["role": "user", "content": [
             ["type": "text", "text": (hands.pixels ? "The screen now, \(photo.width) by \(photo.height) pixels" : "The screen now")
                 + (mark ? ". Faint red grid lines mark every 100 of 0-1000 across and down, labelled at the edges; a red crosshair, if present, is where your last tap landed. The marks are not part of the screen" : "")
-                + (step.map { changedAt < $0 } == true ? ". Nothing on it changed since your last step, so it may still be loading:" : ":")],
+                + (step.map { changedAt < $0 } == true ? ". Nothing on it changed since your last step, so it may still be loading:" : ":")
+                + (anchorText.isEmpty ? "" : "\n" + anchorText)],
             ["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + photo.data.base64EncodedString()]],
         ] as [[String: Any]]]
     }
@@ -793,7 +822,10 @@ import Speech
                         guard line.hasPrefix("data: "), line != "data: [DONE]",
                               let event = (try? JSONSerialization.jsonObject(with: Data(line.dropFirst(6).utf8))) as? [String: Any] else { continue }
                         if let error = event["error"] as? [String: Any] { throw Refusal(status: error["code"] as? Int ?? 500, name: self?.setup.provider.name ?? L.t("The provider", "提供商")) }
-                        if let cost = (event["usage"] as? [String: Any])?["cost"] as? Double { self?.spent += cost }
+                        if let usage = event["usage"] as? [String: Any] {
+                            if let cost = usage["cost"] as? Double { self?.spent += cost }
+                            if let self { _ = UsageLedger.record(model: self.hands.name, usage: usage) }
+                        }
                         let delta = ((event["choices"] as? [[String: Any]])?.first?["delta"]) as? [String: Any]
                         var piece = Piece(text: delta?["content"] as? String)
                         piece.calls = (delta?["tool_calls"] as? [[String: Any]] ?? []).map {

@@ -92,3 +92,9 @@ Live), reusing the existing Gesture/perform channel for tool calls.
 - 可靠性：zoom 二次看图工具、本地 OCR 文本锚点（Vision，零费用）、A-B-A-B 循环检测、动作前后状态差异喂模型、中文 App 别名表、固定任务回归集+本地延迟/成功率遥测。
 - 成本：历史滞回压缩（KV-cache 友好）、用量账本/预算上限、快慢模型分工（默认关）。明确不做小模型预路由（Atlas 实测更慢更贵）。
 - 交互：回复历史、录制保留策略、供应商隐私标注、计划预览（默认关）。
+
+## 2026-12-24 SenseVoice 下载修复 + 清单收尾
+- 下载卡 0%：HF URL/Range 实测正常（302→CDN、206、Accept-Ranges）；原实现无数据时静默停在 0%。现加连接状态/已下 MB/速度、25s 无数据看门狗、先自动试 hf-mirror、再明确报错（含 LocalDevVPN 顶掉代理提示），保留续传与 SHA256。
+- 已接线：敏感 App 闸门（默认关）+takeover 冻手势、zoom 工具（Router 每请求≤3、Gemini 实时图）、本地 OCR 锚点（默认开可关）、A-B-A-B 循环、历史滞回压缩、用量账本+本月展示+预算开关（默认关）、回复历史、本地遥测+回归集、Siri 短语 AppShortcuts.strings 中英。
+- 上游第二批：Names.rs flight_bring_back 已移植、Context.h 声明、flight.bringBack 默认关；Swift 调用点（FlightDriver/FlightLive outside pid）未接，未验证，open_app 路径需真机回归。
+- 上游第三批：控制中心/Live Activity 只放源码（iOS/Controls/，含 README 启用步骤），不入 project.yml——免费重签下 Keychain group/AppIdentifierPrefix 对不上且后台启动路径未通，强行嵌入会断现有免费构建。CallControl.swift 在主 App 内为 no-op 降级。

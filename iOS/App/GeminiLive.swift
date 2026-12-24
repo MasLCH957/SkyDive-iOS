@@ -329,6 +329,7 @@ private enum GeminiReconnect: Error { case goAway }
         let growth = total >= lastUsageTotal ? total - lastUsageTotal : total
         tokenTotal += growth
         lastUsageTotal = total
+        _ = UsageLedger.record(model: "gemini-live", promptTokens: 0, completionTokens: 0, totalTokens: growth, costUSD: nil)
     }
     private func noteUserVoice() {
         freezeUntil = max(freezeUntil, now + 1.2)
@@ -434,6 +435,7 @@ private enum GeminiReconnect: Error { case goAway }
         case .refused(let why): return "failed. " + why
         case .ignore: return "ok."
         case .reply(let text):
+            ReplyHistory.add(text)
             onAnswer?(String(text.prefix(2048)))
             return "ok. The owner got it."
         case .confirm(let question):
@@ -444,6 +446,14 @@ private enum GeminiReconnect: Error { case goAway }
                 return "ok."
             }
             return "failed. The owner didn't ask to end the call."
+        case .zoom(let rect):
+            guard let image = capture?.latestFrame,
+                  let zoom = VisionTools.zoomJPEG(image, rect: rect) else {
+                return "failed. That zoom area was not usable."
+            }
+            sendQuietly(["realtimeInput": ["video": VisionTools.geminiBlob(zoom)]])
+            lastFrameSent = now + 2
+            return "ok. " + VisionTools.zoomNote(zoom)
         case .look(let seconds):
             try? await Task.sleep(for: .seconds(min(seconds, 10)))
             sendFrame()
@@ -480,7 +490,7 @@ private enum GeminiReconnect: Error { case goAway }
         guard !actionsFrozen else { return false }
         for gesture in gestures {
             guard !actionsFrozen else { return false }
-            guard gesture.valid, alive, !paused, let perform else { return false }
+            guard gesture.valid, alive, !paused, !TakeoverGate.shared.blocksActions, let perform else { return false }
             guard (try? await perform(gesture)) == true else { return false }
         }
         onStep?(.success)

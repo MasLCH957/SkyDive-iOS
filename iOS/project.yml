@@ -24,6 +24,10 @@ settings:
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     DEAD_CODE_STRIPPING: YES
 targets:
+  # SkyDiveControls (Control Center button + Live Activity) is intentionally
+  # NOT a target here: source-only in iOS/Controls/, because embedding it
+  # would break Tools/prepare.sh (which does not copy Controls/) and the
+  # free-sideload signing flow. See iOS/Controls/README.md to enable it.
   MobileDive:
     type: application
     platform: iOS

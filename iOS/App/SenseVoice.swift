@@ -126,6 +126,15 @@ enum SenseModel {
     /// Why the download last stopped without finishing, if it did.
     /// Set together with `.paused` (resumable) or `.failed` (not).
     @Published private(set) var lastError: String?
+    /// Live detail for the settings row: connecting / MB / speed, so a
+    /// stalled connection is visible instead of a frozen 0%.
+    @Published private(set) var detail: String = ""
+    private var watchdog: Task<Void, Never>?
+    private var lastByteAt: Date = .distantPast
+    private var lastByteCount: Int64 = 0
+    private var speedSamples: [(Date, Int64)] = []
+    /// 0 = Hugging Face, 1 = hf-mirror fallback (same pinned path).
+    private var sourceIndex: Int = 0
 
     private var task: URLSessionDataTask?
     private var session: URLSession?
@@ -213,6 +222,8 @@ enum SenseModel {
         }
         generation += 1
         lastError = nil
+        sourceIndex = 0
+        detail = "Connecting…"
         queue = SenseModel.files
         freshRetried = false
         next(generation: generation)
@@ -256,6 +267,7 @@ enum SenseModel {
     }
 
     private func stopTask() {
+        watchdog?.cancel(); watchdog = nil
         generation += 1
         delegate?.invalidate()
         task?.cancel()
@@ -325,6 +337,7 @@ enum SenseModel {
             Task { @MainActor [weak self] in
                 guard let self, gen == self.generation,
                       self.current?.name == file.name else { return }
+                self.noteProgress(file: file, received: received)
                 self.state = .downloading(
                     fraction: self.fraction(current: file, received: received),
                     file: file.name)
@@ -336,9 +349,9 @@ enum SenseModel {
                              outcome: outcome, error: error)
             }
         }
-        var request = URLRequest(url: file.url)
+        var request = URLRequest(url: Self.sourceURL(file, index: sourceIndex))
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        request.timeoutInterval = 60
+        request.timeoutInterval = 30
         // Ranges are byte offsets into the raw file; never let a
         // content-encoding transform change what the bytes mean.
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
@@ -350,7 +363,74 @@ enum SenseModel {
         self.session = session
         let task = session.dataTask(with: request)
         self.task = task
+        lastByteAt = Date()
+        lastByteCount = offset
+        speedSamples = [(Date(), offset)]
+        detail = offset > 0 ? "Resuming…" : "Connecting…"
         task.resume()
+        startWatchdog(file: file, generation: gen)
+    }
+
+    static func sourceURL(_ file: SenseModel.File, index: Int) -> URL {
+        guard index > 0,
+              var parts = URLComponents(url: file.url, resolvingAgainstBaseURL: false)
+        else { return file.url }
+        parts.host = "hf-mirror.com"
+        return parts.url ?? file.url
+    }
+
+    private func noteProgress(file: SenseModel.File, received: Int64) {
+        let now = Date()
+        if received > lastByteCount { lastByteAt = now }
+        lastByteCount = received
+        speedSamples.append((now, received))
+        speedSamples.removeAll { now.timeIntervalSince($0.0) > 5 }
+        var speedText = ""
+        if let first = speedSamples.first, speedSamples.count > 1 {
+            let seconds = now.timeIntervalSince(first.0)
+            if seconds > 0.5 {
+                let mbps = Double(received - first.1) / seconds / 1_000_000
+                speedText = String(format: " · %.1f MB/s", mbps)
+            }
+        }
+        let doneMB = Double(downloadedBytes) / 1_000_000
+        detail = String(format: "%.1f MB%@", doneMB, speedText)
+    }
+
+    /// A connection that delivers no bytes for 25 s is reported, not
+    /// left at a frozen 0%. First stall retries via the mirror host;
+    /// a second stall stops with an explicit network hint (Hugging
+    /// Face is often unreachable without a proxy, and LocalDevVPN
+    /// displaces the owner's proxy VPN while it is connected).
+    private func startWatchdog(file: SenseModel.File, generation gen: Int) {
+        watchdog?.cancel()
+        watchdog = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                guard let self, gen == self.generation, self.task != nil else { return }
+                let idle = Date().timeIntervalSince(self.lastByteAt)
+                if idle > 10, self.detail == "Connecting…" || self.detail == "Resuming…" {
+                    self.detail = "Still connecting… check network / proxy"
+                }
+                guard idle >= 25 else { continue }
+                if self.sourceIndex == 0 {
+                    self.sourceIndex = 1
+                    self.detail = "No data from Hugging Face; trying mirror…"
+                    self.generation += 1
+                    let keepGeneration = self.generation
+                    self.delegate?.invalidate()
+                    self.task?.cancel()
+                    self.session?.finishTasksAndInvalidate()
+                    self.delegate = nil; self.task = nil; self.session = nil
+                    self.start(file: file, generation: keepGeneration)
+                    return
+                }
+                self.stopTask()
+                self.detail = ""
+                self.pauseOrFail("No data received for 25 seconds. Hugging Face may be unreachable on this network — check Wi-Fi/proxy (LocalDevVPN replaces your proxy VPN while connected), then resume. Your progress is kept.")
+                return
+            }
+        }
     }
 
     private func fraction(current file: SenseModel.File, received: Int64) -> Double {
@@ -369,6 +449,7 @@ enum SenseModel {
     private func finish(file: SenseModel.File, generation gen: Int,
                         outcome: RangeDownloadDelegate.Outcome, error: Error?) {
         guard gen == generation else { return }
+        watchdog?.cancel(); watchdog = nil
         session?.finishTasksAndInvalidate()
         session = nil
         task = nil
@@ -660,7 +741,7 @@ private final class RangeDownloadDelegate: NSObject, URLSessionDataDelegate {
             }
             // About one progress update per MiB is plenty for a
             // settings progress bar and keeps the main actor free.
-            if written - lastReported >= 1_048_576 {
+            if written - lastReported >= 262_144 {
                 lastReported = written
                 report = written
             }

@@ -1,0 +1,7 @@
+/* App Shortcut 短语（Siri）。键是 StartAction.swift 里的英文源短语，
+   \(.applicationName) 写成 ${applicationName}；每个译文必须保留
+   ${applicationName} 占位符，它会解析为 CFBundleDisplayName（SkyDive）。 */
+"Start ${applicationName}" = "启动 ${applicationName}";
+"Start a call with ${applicationName}" = "用 ${applicationName} 开始通话";
+"Talk to ${applicationName}" = "和 ${applicationName} 说话";
+"Start a Call" = "开始通话";

@@ -485,6 +485,10 @@ private struct SettingsVoice: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(verbatim: senseProgressNote(fraction: fraction, file: file))
                     .font(.footnote).foregroundStyle(FlightPalette.detail)
+                if !senseStore.detail.isEmpty {
+                    Text(verbatim: senseDetailText(senseStore.detail))
+                        .font(.footnote).foregroundStyle(FlightPalette.detail)
+                }
                 ProgressView(value: fraction)
             }
             .padding(.horizontal, 18).padding(.vertical, 10)
@@ -558,6 +562,17 @@ private struct SettingsVoice: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 18).padding(.bottom, 8)
     }
+    private func senseDetailText(_ detail: String) -> String {
+        switch detail {
+        case "Connecting…": return L.t(detail, "正在连接…")
+        case "Resuming…": return L.t(detail, "正在续传…")
+        case "Still connecting… check network / proxy":
+            return L.t(detail, "仍在连接…请检查网络/代理")
+        case "No data from Hugging Face; trying mirror…":
+            return L.t(detail, "Hugging Face 无数据，正在尝试镜像…")
+        default: return detail
+        }
+    }
     /// SenseModelStore reports fixed English sentences; show them in the
     /// interface language. Unknown wording passes through unchanged.
     private func senseFailureText(_ message: String) -> String {
@@ -570,6 +585,8 @@ private struct SettingsVoice: View {
             return L.t(message, "下载失败，请在 Wi-Fi 下重试。")
         case "The download was interrupted. Your progress is kept; resume on Wi-Fi.":
             return L.t(message, "下载已中断，进度已保留；请在 Wi-Fi 下继续下载。")
+        case "No data received for 25 seconds. Hugging Face may be unreachable on this network — check Wi-Fi/proxy (LocalDevVPN replaces your proxy VPN while connected), then resume. Your progress is kept.":
+            return L.t(message, "25 秒未收到数据。当前网络可能无法访问 Hugging Face——请检查 Wi-Fi/代理（LocalDevVPN 连接时会顶掉你的代理 VPN），再继续下载。进度已保留。")
         case "The connection ended early. Your progress is kept; resume on Wi-Fi.":
             return L.t(message, "连接提前结束，进度已保留；请在 Wi-Fi 下继续下载。")
         default:
@@ -656,6 +673,11 @@ private struct SettingsAssistant: View {
     @AppStorage(MarkChoice.key) private var marks = true
     @AppStorage(SessionMemory.switchKey) private var remembers = true
     @AppStorage(ProactiveChoice.key) private var proactive = false
+    @AppStorage("flight.sensitiveGate") private var sensitiveGate = false
+    @AppStorage("flight.ocrAnchors") private var ocrAnchors = true
+    @AppStorage("flight.telemetry") private var telemetry = true
+    @AppStorage("flight.replyHistoryOn") private var replyHistory = true
+    @AppStorage("flight.usage.budgetEnabled") private var budget = false
     @State private var entries = SessionMemory.entries
     @State private var clearing = false
     var body: some View {
@@ -686,6 +708,23 @@ private struct SettingsAssistant: View {
             Switch(title: L.key("Proactive watching", "主动提醒"), note: L.key("Speak up about calls and alerts. Costs per check", "来电和提醒时主动开口。每次检查收费"),
                 icon: "eye", hue: .mint, on: $proactive)
                 .accessibilityIdentifier("flight.proactive")
+            Switch(title: L.key("Sensitive app gate", "敏感应用闸门"), note: L.key("Banking and payment apps need your takeover", "银行与支付类应用需你接管"),
+                icon: "lock.shield", hue: .rose, on: $sensitiveGate)
+                .accessibilityIdentifier("flight.sensitiveGate")
+            Switch(title: L.key("OCR text anchors", "OCR 文字锚点"), note: L.key("On-device text positions for the model, free", "本机识别文字位置给模型，免费"),
+                icon: "text.viewfinder", hue: .sky, on: $ocrAnchors)
+                .accessibilityIdentifier("flight.ocr")
+            Switch(title: L.key("Reply history", "回复历史"), note: L.key("Keep recent replies on this phone", "在本机保留最近的回复"),
+                icon: "text.bubble", hue: .lilac, on: $replyHistory)
+                .accessibilityIdentifier("flight.replyHistory")
+            Switch(title: L.key("Local telemetry", "本地遥测"), note: L.key("Task success and latency, on this phone only", "任务成功率与延迟，仅保存在本机"),
+                icon: "chart.bar", hue: .mint, on: $telemetry)
+                .accessibilityIdentifier("flight.telemetry")
+            Switch(title: L.key("Monthly budget cap", "月预算上限"), note: L.key("Track usage in the local ledger", "在本地账本中记录用量"),
+                icon: "dollarsign.circle", hue: .sky, on: $budget)
+                .accessibilityIdentifier("flight.budget")
+            FlightRow(title: L.key("Usage this month", "本月用量"),
+                      note: LocalizedStringKey(usageNote), icon: "list.bullet.rectangle", hue: .sky)
         }
         .confirmationDialog(L.t("Clear saved summaries?", "清除已保存摘要？"), isPresented: $clearing, titleVisibility: .visible) {
             Button(L.t("Clear memory", "清除记忆"), role: .destructive) {
@@ -694,6 +733,13 @@ private struct SettingsAssistant: View {
             }
         }
         .onAppear { entries = SessionMemory.entries }
+    }
+    private var usageNote: String {
+        let summary = UsageLedger.monthSummary()
+        let cost: String = summary.costUSD > 0
+            ? String(format: "$%.2f", summary.costUSD) : L.t("cost unknown", "费用未知")
+        return L.t("\(summary.requests) requests · \(summary.totalTokens) tokens · \(cost)",
+                   "\(summary.requests) 次请求 · \(summary.totalTokens) tokens · \(cost)")
     }
 }
 
