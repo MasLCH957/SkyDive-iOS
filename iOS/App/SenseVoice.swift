@@ -317,7 +317,7 @@ final class SenseEars: EarsBox, @unchecked Sendable {
         let recognizer = await withCheckedContinuation { reply in
             queue.async {
                 let sense = sherpaOnnxOfflineSenseVoiceModelConfig(
-                    model: model, language: "zh",
+                    model: model, language: SpeechLanguage.current.senseCode,
                     useInverseTextNormalization: true)
                 let modelConfig = sherpaOnnxOfflineModelConfig(
                     tokens: tokens, numThreads: 2, debug: 0, senseVoice: sense)

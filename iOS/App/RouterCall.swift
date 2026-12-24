@@ -841,7 +841,8 @@ final class RouterEars: @unchecked Sendable {
     private let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
 
     init(key: String, model: RouterSetup.Ears) {
-        recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+        let speech = SpeechLanguage.current
+        recognizer = SFSpeechRecognizer(locale: Locale(identifier: speech.iosLocale))
             ?? SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
     }
     func open() async throws {
@@ -915,7 +916,7 @@ final class RouterEars: @unchecked Sendable {
             }
         } else if action == 2 {
             mayRetry = false
-            let message = "Speech recognition failed: \(error.localizedDescription) Check Settings \u{2192} General \u{2192} Keyboard \u{2192} Dictation is on with Chinese, then try again."
+            let message = "Speech recognition failed: \(error.localizedDescription) Check Settings \u{2192} General \u{2192} Keyboard \u{2192} Dictation is on for your speech language, then try again."
             lock.withLock {
                 if let waiting { self.waiting = nil; waiting.resume(throwing: GlideError.account(message)) }
             }

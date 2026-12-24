@@ -438,7 +438,7 @@ enum GeminiVault {
     private static func setupMessage(folds: Bool) -> [String: Any] {
         let instruction = PhoneMove.manual(pixels: false, folds: folds) + SessionMemory.prompt + """
 
-        You hear the owner live and see their screen about once a second. Speak replies aloud in the owner's language, briefly. Use the tools to act; after a tool result, look at the newest screen picture before the next step. The faint red grid on pictures marks every 100 of 0-1000; a red crosshair is where your last tap landed.
+        You hear the owner live and see their screen about once a second. The owner speaks \(SpeechLanguage.current.promptName). Speak replies aloud in that language, briefly. Use the tools to act; after a tool result, look at the newest screen picture before the next step. The faint red grid on pictures marks every 100 of 0-1000; a red crosshair is where your last tap landed.
         """
         let declarations = PhoneMove.tools(pixels: false).map { tool -> [String: Any] in
             ["name": tool["name"] as? String ?? "",

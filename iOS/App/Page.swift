@@ -31,7 +31,7 @@ struct FlightPage<Content: View, Bottom: View>: View {
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done", systemImage: "xmark", action: close).accessibilityIdentifier(id)
+                    Button(L.t("Done", "完成"), systemImage: "xmark", action: close).accessibilityIdentifier(id)
                 }
             }
         }

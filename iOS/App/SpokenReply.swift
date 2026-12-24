@@ -158,16 +158,23 @@ import NaturalLanguage
 
     /// Such as "en". A few words aren't enough to tell, so those are the owner's.
     private static func language(of text: String) -> String {
-        let home = Locale.preferredLanguages.first ?? "en-US"
+        // Replies follow the chosen speech language; a clearly different
+        // script (e.g. Japanese kana under Mandarin) still wins.
+        let chosen = SpeechLanguage.current
         let guess = text.count < 12 ? nil : NLLanguageRecognizer.dominantLanguage(for: text)?.rawValue
-        return String((guess ?? home).prefix { $0 != "-" })
+        guard let guess else { return chosen.voiceCode }
+        let base = String(guess.prefix { $0 != "-" })
+        let chosenBase = String(chosen.voiceCode.prefix { $0 != "-" })
+        if base == chosenBase { return chosen.voiceCode }
+        if chosen == .cantonese && base == "zh" { return chosen.voiceCode }
+        return base
     }
     /// The best voice of the phone's own for a language.
     private func voice(for language: String) -> AVSpeechSynthesisVoice? {
         if let known = voices[language] { return known }
-        let home = Locale.preferredLanguages.first ?? "en-US"
+        let home = language.contains("-") ? language : (Locale.preferredLanguages.first ?? "en-US")
         let found = AVSpeechSynthesisVoice.speechVoices().filter {
-            $0.language.prefix { $0 != "-" } == language && !$0.voiceTraits.contains(.isNoveltyVoice) && !$0.voiceTraits.contains(.isPersonalVoice)
+            $0.language == language || $0.language.prefix { $0 != "-" } == language.prefix { $0 != "-" } && !$0.voiceTraits.contains(.isNoveltyVoice) && !$0.voiceTraits.contains(.isPersonalVoice)
         }
         let local = found.contains { $0.language == home } ? home : found.first?.language
         let better = found.filter { $0.quality != .default }

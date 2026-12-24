@@ -41,3 +41,21 @@ not a tweak. Shipping an unverified half of it would break the working
 voice path, so it is left out. Next step when wanted: add a Gemini Live
 engine behind a Settings picker (iOS recognition + model steps vs Gemini
 Live), reusing the existing Gesture/perform channel for tool calls.
+
+
+## Language selection
+
+- Settings → Language: interface language (Follow system / 简体中文 / English,
+  default follow system, applies immediately via `L.t` in `Language.swift`)
+  and speech language (中文（普通话）default / English / 粤语 / 日本語 /
+  한국어), independent and persisted.
+- Speech language drives the iOS recognizer locale (zh-CN/en-US/zh-HK/
+  ja-JP/ko-KR), the SenseVoice `language` parameter (zh/en/yue/ja/ko),
+  the Gemini Live and router model instructions, and spoken-reply voice.
+- Localized: main screen, settings (including Voice/Recording/Assistant/
+  Privacy/About titles and rows), setup guide titles/subtitles/buttons,
+  page Done button.
+- Not yet localized (stay English): Help page body, Your AI / provider /
+  router / advanced pages, fault catalogue messages, setup-details long
+  copy, guide footnotes, status strings produced inside FlightLive/
+  FlightModel, error messages, voice-engine names/notes, About footer.

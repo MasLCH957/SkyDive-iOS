@@ -15,6 +15,7 @@ struct FlightGuide: View {
     @Environment(\.scenePhase) private var scene
     @State private var showingDetails = false
     @State private var recheck = false
+    @AppStorage(AppLanguage.key) private var uiLanguage = AppLanguage.system.rawValue
     private var busy: Bool { device.pairing || device.busy || model.phase != .idle || model.signingIn }
     private var repair: Bool { model.needsPairing || device.repairSuggested }
     /// The latest failure from pairing, the tap test or the connection check.
@@ -28,37 +29,37 @@ struct FlightGuide: View {
     private var title: String {
         if device.pairing || device.busy { return device.title }
         if let fault { return fault.title }
-        if repair && !busy { return "Pair this iPhone again" }
-        if model.signingIn { return "Finish signing in" }
+        if repair && !busy { return L.t("Pair this iPhone again", "重新配对这台 iPhone") }
+        if model.signingIn { return L.t("Finish signing in", "完成登录") }
         if let t = model.supportStep.title { return t }
-        if model.phase == .stopping { return model.status.isEmpty ? "Finishing up" : "Checking controls" }
-        if model.phase != .idle { return "Checking controls" }
-        if !device.paired { return device.title.isEmpty ? "Your iPhone, by voice" : device.title }
-        if verified { return "Controls verified" }
-        return "Check this iPhone"
+        if model.phase == .stopping { return model.status.isEmpty ? L.t("Finishing up", "收尾中") : L.t("Checking controls", "正在检查控制") }
+        if model.phase != .idle { return L.t("Checking controls", "正在检查控制") }
+        if !device.paired { return device.title.isEmpty ? L.t("Your iPhone, by voice", "用语音控制你的 iPhone") : device.title }
+        if verified { return L.t("Controls verified", "控制已验证") }
+        return L.t("Check this iPhone", "检查这台 iPhone")
     }
     private var subtitle: String {
         if device.pairing || device.busy { return device.info }
         if let fault { return fault.message }
         if repair && !busy {
             return
-                "iOS didn’t accept the saved pairing. Pair again on Wi-Fi. Your ChatGPT sign-in stays in place."
+                L.t("iOS didn’t accept the saved pairing. Pair again on Wi-Fi. Your ChatGPT sign-in stays in place.", "iOS 未接受已保存的配对。请在 Wi-Fi 下重新配对，ChatGPT 登录不受影响。")
         }
-        if model.signingIn { return "Return here after approving in Safari." }
-        if offer { return "One small download lets Skydive tap, type and switch apps." }
-        if busy { return model.status.isEmpty ? "Keep SkyDive open." : model.status }
+        if model.signingIn { return L.t("Return here after approving in Safari.", "在 Safari 批准后回到这里。") }
+        if offer { return L.t("One small download lets Skydive tap, type and switch apps.", "一次小下载，让 SkyDive 能点按、输入和切换应用。") }
+        if busy { return model.status.isEmpty ? L.t("Keep SkyDive open.", "请保持 SkyDive 打开。") : model.status }
         if !device.paired {
             return device.info.isEmpty
-                ? "Ask Skydive to open apps, tap and type. Pair this iPhone on Wi-Fi to get started."
+                ? L.t("Ask Skydive to open apps, tap and type. Pair this iPhone on Wi-Fi to get started.", "让 SkyDive 打开应用、点按和输入。在 Wi-Fi 下配对这台 iPhone 开始使用。")
                 : device.info
         }
         if complete {
-            return "Try a tap here, or finish setup and start talking to Skydive."
+            return L.t("Try a tap here, or finish setup and start talking to Skydive.", "在这里试一次点按，或完成设置开始和 SkyDive 对话。")
         }
         if verified {
-            return model.brain.routed ? "Connect your API to use your own key." : "Connect ChatGPT to use Skydive."
+            return model.brain.routed ? L.t("Connect your API to use your own key.", "连接你的 API，使用自己的密钥。") : L.t("Connect ChatGPT to use Skydive.", "连接 ChatGPT 使用 SkyDive。")
         }
-        return "You’re paired. Let’s make sure Skydive can control your iPhone."
+        return L.t("You’re paired. Let’s make sure Skydive can control your iPhone.", "已配对。确认 SkyDive 能控制你的 iPhone。")
     }
     private var note: String {
         if busy { return "" }
@@ -129,20 +130,20 @@ struct FlightGuide: View {
                         HStack(spacing: 28) {
                             FaultDetailsButton(fault: fault, report: report)
                             if fault.fix == .appSettings {
-                                Button("Try again") { device.paired ? check() : device.pair() }
+                                Button(L.t("Try again", "重试")) { device.paired ? check() : device.pair() }
                                     .accessibilityIdentifier("flight.recheck")
                             } else if device.paired && fault.fix != .retry && fault.fix != .prepare {
-                                Button("Check again", action: check)
+                                Button(L.t("Check again", "重新检查"), action: check)
                                     .accessibilityIdentifier("flight.recheck")
                             }
                         }
                     } else if repair && !busy {
-                        Button("Check again", action: check)
+                        Button(L.t("Check again", "重新检查"), action: check)
                             .accessibilityIdentifier("flight.recheck")
                     } else if complete {
-                        Button("Test one tap", action: test).accessibilityIdentifier("flight.guide.tap")
+                        Button(L.t("Test one tap", "测试点按"), action: test).accessibilityIdentifier("flight.guide.tap")
                     } else if offer {
-                        Button("Setup details") { showingDetails = true }
+                        Button(L.t("Setup details", "设置详情")) { showingDetails = true }
                             .accessibilityIdentifier("flight.details")
                     } }.buttonStyle(FlightTextButton())
                     mainButton
@@ -161,7 +162,7 @@ struct FlightGuide: View {
                 if recheck && offer && scene == .active { model.checkConnection() }
             }
         ) {
-            FlightPage(title: "Setup details", id: "flight.details.done", close: { showingDetails = false }) {
+            FlightPage(title: L.key("Setup details", "设置详情"), id: "flight.details.done", close: { showingDetails = false }) {
                 FlightSection {
                     info("What it is", "iphone", .sky,
                         "Apple’s Developer Disk Image adds the controls Skydive needs. Use it only if you’re authorized to use Apple’s developer tools.")
@@ -170,7 +171,7 @@ struct FlightGuide: View {
                     info("What Apple receives", "lock.shield.fill", .lilac,
                         "For signing, SkyDive sends device identifiers directly to Apple. Your screen and microphone stay private during setup.")
                 }
-                Button("Check again") {
+                Button(L.t("Check again", "重新检查")) {
                     recheck = true
                     showingDetails = false
                 }

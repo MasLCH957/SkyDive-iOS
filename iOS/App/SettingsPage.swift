@@ -32,61 +32,63 @@ struct SettingsPage: View {
     @State private var alerts: UNAuthorizationStatus?
     @State private var choosing = false
     @State private var mix = RouterSetup.saved
+    @AppStorage(AppLanguage.key) private var uiLanguage = AppLanguage.system.rawValue
     /// iOS hasn't asked yet, or hasn't said.
     private var unknown: Bool { alerts == nil || alerts == .notDetermined }
 
     var body: some View {
-        FlightPage(title: "Settings", close: close) {
+        FlightPage(title: L.key("Settings", "设置"), close: close) {
             SettingsSummary(paired: paired, signedIn: signedIn, muted: microphone == .denied, brain: brain)
             FlightSection {
-                Status(title: "This iPhone", icon: "iphone", hue: .sky, state: paired ? "Paired" : "Pair", good: paired,
+                Status(title: L.key("This iPhone", "这台 iPhone"), icon: "iphone", hue: .sky, state: paired ? L.key("Paired", "已配对") : L.key("Pair", "配对"), good: paired,
                     id: "settings.pair") { go(.pair) }
                 Button { choosing = true } label: {
-                    FlightRow(title: "Your AI", note: "\(brain.routed ? "Your own mix with \(mix.hands.name)" : "Skydive by OpenAI")", icon: "sparkles", hue: .lilac) { RowArrow() }
+                    FlightRow(title: L.key("Your AI", "你的 AI"), note: LocalizedStringKey(brain.routed ? L.t("Your own mix with \(mix.hands.name)", "自选组合：\(mix.hands.name)") : L.t("Skydive by OpenAI", "OpenAI 的 Skydive")), icon: "sparkles", hue: .lilac) { RowArrow() }
                 }
                 .buttonStyle(RowButton()).accessibilityIdentifier("settings.brain")
-                Status(title: LocalizedStringKey(brain.account), icon: "person.fill", hue: .mint, state: signedIn ? "Connected" : "Connect", good: signedIn,
+                Status(title: LocalizedStringKey(brain.account), icon: "person.fill", hue: .mint, state: signedIn ? L.key("Connected", "已连接") : L.key("Connect", "连接"), good: signedIn,
                     id: "account") { go(canSignIn ? .signIn : paired ? .guide : .pair) }
-                Status(title: "Microphone", note: microphone == .undetermined ? "iOS asks when you start your first call" : nil,
-                    icon: "mic.fill", hue: .rose, state: microphone == .granted ? "On" : microphone == .denied ? "Turn on" : nil,
+                Status(title: L.key("Microphone", "麦克风"), note: microphone == .undetermined ? L.key("iOS asks when you start your first call", "首次通话时 iOS 会询问") : nil,
+                    icon: "mic.fill", hue: .rose, state: microphone == .granted ? L.key("On", "已开启") : microphone == .denied ? L.key("Turn on", "去开启") : nil,
                     good: microphone == .granted ? true : microphone == .denied ? false : nil, leaves: true, id: "settings.mic",
                     action: AppSettings.open)
-                Status(title: "Notifications", note: "So \(brain.name) can ask you things while you use other apps",
+                Status(title: L.key("Notifications", "通知"), note: L.key("So \(brain.name) can ask you things while you use other apps", "这样你用其他应用时 \(brain.name) 也能问你"),
                     icon: "bell.fill", hue: .lilac,
-                    state: alerts == .authorized ? "On" : unknown ? nil : "Turn on",
+                    state: alerts == .authorized ? L.key("On", "已开启") : unknown ? nil : L.key("Turn on", "去开启"),
                     good: alerts == .authorized ? true : unknown ? nil : false, leaves: true, id: "notifications",
                     action: AppSettings.notifications)
             }
+            SettingsLanguage()
             SettingsVoice()
             SettingsRecording()
             SettingsAssistant()
             FlightSection {
                 KeyboardChoice()
                 DisclosureGroup { Text(ActionButton.steps) } label: {
-                    FlightRow(title: "Action button", note: "Start a call with one press", icon: "button.programmable", hue: .sky)
+                    FlightRow(title: L.key("Action button", "操作按钮"), note: L.key("Start a call with one press", "一按开始通话"), icon: "button.programmable", hue: .sky)
                 }
                 .disclosureGroupStyle(FlightDisclosure()).accessibilityIdentifier("flight.action")
             }
             if paired {
-                FlightSection(title: "Something not working?",
-                    footer: "Checks use a local VPN that may disconnect another VPN. No screen sharing or call.") {
-                    Step(title: "Check connection", note: "See if this iPhone can be controlled", icon: "antenna.radiowaves.left.and.right",
+                FlightSection(title: L.key("Something not working?", "遇到问题？"),
+                    footer: L.key("Checks use a local VPN that may disconnect another VPN. No screen sharing or call.", "检查会使用本地 VPN，可能断开其他 VPN。不共享屏幕、不通话。")) {
+                    Step(title: L.key("Check connection", "检查连接"), note: L.key("See if this iPhone can be controlled", "查看这台 iPhone 能否被控制"), icon: "antenna.radiowaves.left.and.right",
                         hue: .sky, id: "check") { go(.check) }
-                    Step(title: "Test one tap", note: "Watch SkyDive tap a target", icon: "hand.tap.fill", hue: .lilac, id: "test") { go(.test) }
-                    Step(title: "Pair again", note: "If iOS stopped accepting this pairing", icon: "link", hue: .mint, id: "settings.repair") { go(.pair) }
-                    Step(title: "Setup guide", note: "Go through setup from the start", icon: "list.bullet", hue: .rose, id: "guide") { go(.guide) }
-                    Outside(title: "Fix a problem", note: "Look up a code such as MD-31", icon: "wrench.and.screwdriver.fill", hue: .sky,
+                    Step(title: L.key("Test one tap", "测试点按"), note: L.key("Watch SkyDive tap a target", "看 SkyDive 点按目标"), icon: "hand.tap.fill", hue: .lilac, id: "test") { go(.test) }
+                    Step(title: L.key("Pair again", "重新配对"), note: L.key("If iOS stopped accepting this pairing", "如果 iOS 不再接受当前配对"), icon: "link", hue: .mint, id: "settings.repair") { go(.pair) }
+                    Step(title: L.key("Setup guide", "设置引导"), note: L.key("Go through setup from the start", "从头走一遍设置"), icon: "list.bullet", hue: .rose, id: "guide") { go(.guide) }
+                    Outside(title: L.key("Fix a problem", "解决问题"), note: L.key("Look up a code such as MD-31", "查询 MD-31 这类代码"), icon: "wrench.and.screwdriver.fill", hue: .sky,
                         link: FlightFault.guide)
                 }
             } else {
-                FlightSection(title: "Something not working?") {
-                    Step(title: "Setup guide", note: "Go through setup from the start", icon: "list.bullet", hue: .rose, id: "guide") { go(.guide) }
-                    Outside(title: "Fix a problem", note: "Look up a code such as MD-31", icon: "wrench.and.screwdriver.fill", hue: .sky,
+                FlightSection(title: L.key("Something not working?", "遇到问题？")) {
+                    Step(title: L.key("Setup guide", "设置引导"), note: L.key("Go through setup from the start", "从头走一遍设置"), icon: "list.bullet", hue: .rose, id: "guide") { go(.guide) }
+                    Outside(title: L.key("Fix a problem", "解决问题"), note: L.key("Look up a code such as MD-31", "查询 MD-31 这类代码"), icon: "wrench.and.screwdriver.fill", hue: .sky,
                         link: FlightFault.guide)
                 }
             }
             SettingsPrivacy(paired: paired, signedIn: signedIn, brain: brain, forget: { go(.forget) }, signOut: signOut)
-            FlightSection(title: "About", footer: "Maintained by Mas (MasLCH957). Fork of PallavAg/mobile-dive with MiniSkydive brain pieces (MiG-NJU/MiniSkydive, Apache-2.0). Interface adapted from JuanQuenga/skydive-ios (Apache-2.0).") {
+            FlightSection(title: L.key("About", "关于"), footer: "Maintained by Mas (MasLCH957). Fork of PallavAg/mobile-dive with MiniSkydive brain pieces (MiG-NJU/MiniSkydive, Apache-2.0). Interface adapted from JuanQuenga/skydive-ios (Apache-2.0).") {
                 Outside(title: "GitHub", note: "MasLCH957/SkyDive-iOS", icon: "chevron.left.forwardslash.chevron.right", hue: .sky,
                     link: URL(string: "https://github.com/MasLCH957/SkyDive-iOS")!)
             }
@@ -96,6 +98,7 @@ struct SettingsPage: View {
         .sheet(isPresented: $choosing, onDismiss: { mix = .saved }) {
             YourAIPage(brain: brain, use: use) { choosing = false }
         }
+        .environment(\.locale, Locale(identifier: uiLanguage == AppLanguage.english.rawValue ? "en" : AppLanguage.current.chinese ? "zh-Hans" : "en"))
         .task(id: scene) {
             guard scene == .active else { return }
             microphone = AVAudioApplication.shared.recordPermission
@@ -111,10 +114,10 @@ private struct SettingsSummary: View {
     let muted: Bool
     let brain: Brain
     private var words: (title: LocalizedStringKey, note: LocalizedStringKey) {
-        if !paired { return ("Set up this iPhone", "Pair it on Wi-Fi, then connect \(brain.account).") }
-        if !signedIn { return ("Almost ready", "Connect \(brain.account) to start talking.") }
-        if muted { return ("\(brain.name) can’t hear you", "Turn on the microphone to start talking.") }
-        return ("Ready to go", "Start a call and say what you need.")
+        if !paired { return (L.key("Set up this iPhone", "设置这台 iPhone"), L.key("Pair it on Wi-Fi, then connect \(brain.account).", "在 Wi-Fi 下配对，然后连接 \(brain.account)。")) }
+        if !signedIn { return (L.key("Almost ready", "快好了"), L.key("Connect \(brain.account) to start talking.", "连接 \(brain.account) 即可开始对话。")) }
+        if muted { return (L.key("\(brain.name) can’t hear you", "\(brain.name) 听不到你"), L.key("Turn on the microphone to start talking.", "开启麦克风即可开始对话。")) }
+        return (L.key("Ready to go", "准备就绪"), L.key("Start a call and say what you need.", "开始通话，说出你需要什么。"))
     }
     var body: some View {
         HStack(spacing: 16) {
@@ -170,7 +173,7 @@ private struct KeyboardChoice: View {
 
     var body: some View {
         Button { choosing = true } label: {
-            FlightRow(title: "Keyboard", note: LocalizedStringKey(TypingLayout.selected(selected).name),
+            FlightRow(title: L.key("Keyboard", "键盘"), note: LocalizedStringKey(TypingLayout.selected(selected).name),
                       icon: "keyboard", hue: .sky) { RowArrow() }
         }
         .buttonStyle(RowButton()).accessibilityIdentifier("flight.keyboard")
@@ -180,17 +183,17 @@ private struct KeyboardChoice: View {
                     Section {
                         choice(.screen)
                     } footer: {
-                        Text("Taps the keys you see. Slower, but works in any language.")
+                        Text(L.t("Taps the keys you see. Slower, but works in any language.", "点按屏幕上的按键。较慢，但任何语言都能用。"))
                     }
-                    Section("Match your iPhone’s keyboard") {
+                    Section(L.t("Match your iPhone’s keyboard", "与你的 iPhone 键盘匹配")) {
                         ForEach(TypingLayout.layouts.filter {
                             query.isEmpty || $0.name.localizedStandardContains(query) || $0.id.hasPrefix(query.lowercased())
                         }) { choice($0) }
                     }
                 }
-                .navigationTitle("Keyboard")
-                .searchable(text: $query, prompt: "Find a layout")
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { choosing = false } } }
+                .navigationTitle(L.t("Keyboard", "键盘"))
+                .searchable(text: $query, prompt: L.t("Find a layout", "查找布局"))
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(L.t("Cancel", "取消")) { choosing = false } } }
             }
         }
     }
@@ -207,6 +210,46 @@ private struct KeyboardChoice: View {
             }
         }
         .accessibilityAddTraits(layout.id == selected ? .isSelected : [])
+    }
+}
+
+
+/// Interface language and speech language are independent choices.
+/// Both apply immediately; speech from the next call.
+private struct SettingsLanguage: View {
+    @AppStorage(AppLanguage.key) private var ui = AppLanguage.system.rawValue
+    @AppStorage(SpeechLanguage.key) private var speech = SpeechLanguage.mandarin.rawValue
+    var body: some View {
+        FlightSection(title: L.key("Language", "语言"),
+            footer: L.key("Interface language changes at once. Speech language is what SkyDive listens for and replies in, from the next call.",
+                          "界面语言立即生效。语音语言是 SkyDive 聆听和回复的语言，下次通话起生效。")) {
+            ForEach(AppLanguage.allCases) { choice in
+                Button { ui = choice.rawValue } label: {
+                    FlightRow(title: LocalizedStringKey(choice.name),
+                              note: choice == .system ? L.key("Interface follows iOS", "界面跟随 iOS") : nil,
+                              icon: "globe", hue: .sky) {
+                        check(ui == choice.rawValue)
+                    }
+                }
+                .buttonStyle(RowButton())
+                .accessibilityIdentifier("flight.language.ui." + choice.rawValue)
+            }
+            ForEach(SpeechLanguage.allCases) { choice in
+                Button { speech = choice.rawValue } label: {
+                    FlightRow(title: LocalizedStringKey(choice.name),
+                              note: LocalizedStringKey(choice.note),
+                              icon: "mic", hue: .mint) {
+                        check(speech == choice.rawValue)
+                    }
+                }
+                .buttonStyle(RowButton())
+                .accessibilityIdentifier("flight.language.speech." + choice.rawValue)
+            }
+        }
+    }
+    private func check(_ on: Bool) -> some View {
+        Image(systemName: on ? "checkmark.circle.fill" : "circle")
+            .foregroundStyle(on ? FlightPalette.sea : FlightPalette.detail.opacity(0.4))
     }
 }
 
@@ -231,8 +274,8 @@ private struct SettingsVoice: View {
         return "iOS hears you on this phone; your configured API model sees the screen and acts."
     }
     var body: some View {
-        FlightSection(title: "Voice",
-            footer: voiceFooter) {
+        FlightSection(title: L.key("Voice", "语音"),
+            footer: LocalizedStringKey(voiceFooter)) {
             ForEach(VoiceEngine.allCases) { choice in
                 Button { pick(choice) } label: {
                     FlightRow(title: LocalizedStringKey(choice.name),
@@ -248,7 +291,7 @@ private struct SettingsVoice: View {
             senseModelRows
             if gemini {
                 Button { pasteGeminiKey() } label: {
-                    FlightRow(title: "Gemini key", note: geminiSaved ? "Saved on this phone" : "Paste from clipboard",
+                    FlightRow(title: L.key("Gemini key", "Gemini 密钥"), note: geminiSaved ? L.key("Saved on this phone", "已保存在本机") : L.key("Paste from clipboard", "从剪贴板粘贴"),
                               icon: "key.fill", hue: .mint) { RowArrow() }
                 }
                 .buttonStyle(RowButton()).accessibilityIdentifier("flight.gemini.key")
@@ -258,12 +301,12 @@ private struct SettingsVoice: View {
                         geminiSaved = false
                         geminiNote = "Gemini key removed."
                     } label: {
-                        FlightRow(title: "Remove Gemini key", icon: "trash", hue: .rose)
+                        FlightRow(title: L.key("Remove Gemini key", "移除 Gemini 密钥"), icon: "trash", hue: .rose)
                     }
                     .buttonStyle(RowButton()).accessibilityIdentifier("flight.gemini.clear")
                 }
                 HStack {
-                    Text("Model").font(.body)
+                    Text(L.t("Model", "模型")).font(.body)
                     Spacer()
                     TextField("gemini-live-1", text: $geminiModel)
                         .multilineTextAlignment(.trailing).autocorrectionDisabled()
@@ -280,7 +323,7 @@ private struct SettingsVoice: View {
             }
             SpeakSwitch()
             if speaks {
-                Switch(title: "Listen while speaking", note: "Talk over the answers any time", icon: "ear.fill", hue: .rose, on: $listens)
+                Switch(title: L.key("Listen while speaking", "说话时继续听"), note: L.key("Talk over the answers any time", "随时可以打断回答"), icon: "ear.fill", hue: .rose, on: $listens)
             }
         }
         .onAppear {
@@ -299,14 +342,14 @@ private struct SettingsVoice: View {
     @ViewBuilder private var senseModelRows: some View {
         switch senseStore.state {
         case .installed:
-            FlightRow(title: "SenseVoice model",
+            FlightRow(title: L.key("SenseVoice model", "SenseVoice 模型"),
                       note: LocalizedStringKey(senseInstalledNote),
                       icon: "checkmark.circle.fill", hue: .mint)
             Button(role: .destructive) {
                 senseStore.delete()
                 senseNote = "SenseVoice model deleted."
             } label: {
-                FlightRow(title: "Delete SenseVoice model", icon: "trash", hue: .rose)
+                FlightRow(title: L.key("Delete SenseVoice model", "删除 SenseVoice 模型"), icon: "trash", hue: .rose)
             }
             .buttonStyle(RowButton()).accessibilityIdentifier("flight.sensevoice.delete")
         case .downloading(let fraction, let file):
@@ -317,16 +360,16 @@ private struct SettingsVoice: View {
             }
             .padding(.horizontal, 18).padding(.vertical, 10)
             Button(role: .destructive) { senseStore.cancel() } label: {
-                FlightRow(title: "Cancel download", icon: "xmark.circle", hue: .rose)
+                FlightRow(title: L.key("Cancel download", "取消下载"), icon: "xmark.circle", hue: .rose)
             }
             .buttonStyle(RowButton()).accessibilityIdentifier("flight.sensevoice.cancel")
         case .verifying:
-            FlightRow(title: "SenseVoice model", note: "Verifying download…",
+            FlightRow(title: L.key("SenseVoice model", "SenseVoice 模型"), note: L.key("Verifying download…", "正在校验下载…"),
                       icon: "hourglass", hue: .sky)
         case .missing, .failed:
             Button { senseStore.download() } label: {
-                FlightRow(title: "Download SenseVoice model",
-                          note: "About 240 MB, Wi-Fi recommended. Stored on this phone only.",
+                FlightRow(title: L.key("Download SenseVoice model", "下载 SenseVoice 模型"),
+                          note: L.key("About 240 MB, Wi-Fi recommended. Stored on this phone only.", "约 240 MB，建议 Wi-Fi。仅保存在本机。"),
                           icon: "arrow.down.circle", hue: .sky) { RowArrow() }
             }
             .buttonStyle(RowButton()).accessibilityIdentifier("flight.sensevoice.download")
@@ -372,9 +415,9 @@ private struct SettingsVoice: View {
 private struct SettingsRecording: View {
     @AppStorage(RecordChoice.key) private var records = false
     var body: some View {
-        FlightSection(title: "Recording",
-            footer: "Records only while you share your screen, with your voice, and saves the video to Photos when sharing ends. Up to 30 minutes.") {
-            Switch(title: "Record while sharing", note: "Save each session to Photos",
+        FlightSection(title: L.key("Recording", "录制"),
+            footer: L.key("Records only while you share your screen, with your voice, and saves the video to Photos when sharing ends. Up to 30 minutes.", "仅在共享屏幕时录制（含你的声音），共享结束保存到照片。最长 30 分钟。")) {
+            Switch(title: L.key("Record while sharing", "共享时录制"), note: L.key("Save each session to Photos", "每次会话保存到照片"),
                 icon: "record.circle", hue: .rose, on: $records)
                 .accessibilityIdentifier("flight.record")
         }
@@ -390,12 +433,12 @@ private struct SettingsAssistant: View {
     @State private var entries = SessionMemory.entries
     @State private var clearing = false
     var body: some View {
-        FlightSection(title: "Assistant",
+        FlightSection(title: L.key("Assistant", "助手"),
             footer: "Marked screenshots draw a faint coordinate grid and your last tap on the picture sent to the model only. Memory keeps short task summaries on this phone (never screenshots, keys or codes) so later calls remember your apps. Proactive watching checks big screen changes while idle — each check is a paid model request with a screenshot, at most six an hour.") {
-            Switch(title: "Mark screenshots", note: "Grid and last tap, for the model only",
+            Switch(title: L.key("Mark screenshots", "标记截图"), note: L.key("Grid and last tap, for the model only", "网格与上次点按，仅给模型看"),
                 icon: "grid", hue: .sky, on: $marks)
                 .accessibilityIdentifier("flight.mark")
-            Switch(title: "Remember sessions", note: "Short summaries, kept on this phone",
+            Switch(title: L.key("Remember sessions", "记住会话"), note: L.key("Short summaries, kept on this phone", "简短摘要，保存在本机"),
                 icon: "brain", hue: .lilac, on: $remembers)
                 .accessibilityIdentifier("flight.memory")
             if remembers && !entries.isEmpty {
@@ -406,20 +449,20 @@ private struct SettingsAssistant: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.vertical, 2)
                     }
-                    Button("Clear memory", role: .destructive) { clearing = true }
+                    Button(L.t("Clear memory", "清除记忆"), role: .destructive) { clearing = true }
                         .font(.footnote.weight(.semibold))
                         .accessibilityIdentifier("flight.memory.clear")
                 } label: {
-                    FlightRow(title: "Saved summaries", note: "\(entries.count) kept, newest first", icon: "list.bullet", hue: .lilac)
+                    FlightRow(title: L.key("Saved summaries", "已保存摘要"), note: L.key("\(entries.count) kept, newest first", "保留 \(entries.count) 条，最新在前"), icon: "list.bullet", hue: .lilac)
                 }
                 .disclosureGroupStyle(FlightDisclosure())
             }
-            Switch(title: "Proactive watching", note: "Speak up about calls and alerts. Costs per check",
+            Switch(title: L.key("Proactive watching", "主动提醒"), note: L.key("Speak up about calls and alerts. Costs per check", "来电和提醒时主动开口。每次检查收费"),
                 icon: "eye", hue: .mint, on: $proactive)
                 .accessibilityIdentifier("flight.proactive")
         }
-        .confirmationDialog("Clear saved summaries?", isPresented: $clearing, titleVisibility: .visible) {
-            Button("Clear memory", role: .destructive) {
+        .confirmationDialog(L.t("Clear saved summaries?", "清除已保存摘要？"), isPresented: $clearing, titleVisibility: .visible) {
+            Button(L.t("Clear memory", "清除记忆"), role: .destructive) {
                 SessionMemory.clear()
                 entries = []
             }
@@ -433,7 +476,7 @@ struct SpeakSwitch: View {
     @AppStorage(SpeechChoice.speaks) private var speaks = false
     private let voice = BetterVoice.shared
     var body: some View {
-        Switch(title: "Speak replies", note: speaks ? LocalizedStringKey(voice.note) : "Hear the answers",
+        Switch(title: L.key("Speak replies", "语音播报回答"), note: speaks ? LocalizedStringKey(voice.note) : L.key("Hear the answers", "听回答"),
             icon: speaks ? "speaker.wave.2.fill" : "speaker.slash.fill", hue: .mint, on: $speaks)
             .monospacedDigit()
             .accessibilityIdentifier("flight.speak")
@@ -492,28 +535,28 @@ private struct SettingsPrivacy: View {
     @State private var leaving = false
     @State private var removing = false
     var body: some View {
-        FlightSection(title: "Account and privacy",
+        FlightSection(title: L.key("Account and privacy", "账号与隐私"),
             footer: brain.routed
                 ? "What your calls send and cost is under Your AI. SkyDive is an independent app."
                 : "Calls use your ChatGPT allowance. SkyDive is an independent app. Its experimental sign-in may appear as Codex.") {
             if signedIn {
                 Button { leaving = true } label: {
-                    FlightRow(title: "Sign out of \(brain.account)", icon: "rectangle.portrait.and.arrow.right", hue: .rose)
+                    FlightRow(title: L.key("Sign out of \(brain.account)", "退出 \(brain.account)"), icon: "rectangle.portrait.and.arrow.right", hue: .rose)
                 }
                 .buttonStyle(RowButton()).accessibilityIdentifier("flight.logout")
-                .confirmationDialog("Sign out of SkyDive?", isPresented: $leaving, titleVisibility: .visible) {
-                    Button("Sign out", role: .destructive, action: signOut)
+                .confirmationDialog(L.t("Sign out of SkyDive?", "退出 SkyDive？"), isPresented: $leaving, titleVisibility: .visible) {
+                    Button(L.t("Sign out", "退出登录"), role: .destructive, action: signOut)
                 }
             }
             if paired {
                 Button { removing = true } label: {
-                    FlightRow(title: "Remove pairing", icon: "trash.fill", hue: .rose)
+                    FlightRow(title: L.key("Remove pairing", "移除配对"), icon: "trash.fill", hue: .rose)
                 }
                 .buttonStyle(RowButton()).accessibilityIdentifier("flight.forget")
-                .confirmationDialog("Remove the pairing and local VPN?", isPresented: $removing, titleVisibility: .visible) {
-                    Button("Remove pairing", role: .destructive, action: forget)
+                .confirmationDialog(L.t("Remove the pairing and local VPN?", "移除配对和本地 VPN？"), isPresented: $removing, titleVisibility: .visible) {
+                    Button(L.t("Remove pairing", "移除配对"), role: .destructive, action: forget)
                 } message: {
-                    Text("Skydive can’t control this iPhone until you pair again.")
+                    Text(L.t("Skydive can’t control this iPhone until you pair again.", "重新配对前 SkyDive 无法控制这台 iPhone。"))
                 }
             }
         }
