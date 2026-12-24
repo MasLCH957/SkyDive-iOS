@@ -156,6 +156,8 @@ struct FlightCloud: View {
     @Environment(\.accessibilityReduceMotion) private var reduced
     @Environment(\.scenePhase) private var scene
 
+    private var levelText: String { String(Int(level * 100)) + " percent" }
+
     var body: some View {
         let still = reduced || paused || scene != .active
         TimelineView(.animation(minimumInterval: live ? 1 / 30 : 1 / 15, paused: still)) { clock in
@@ -186,8 +188,10 @@ struct FlightCloud: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel("Microphone level")
-        .accessibilityValue("\(Int(level * 100)) percent").accessibilityHidden(!live)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Microphone level")
+        .accessibilityValue(levelText)
+        .accessibilityHidden(!live)
     }
 
     /// Two soft rings that expand and brighten with the voice, Siri-like.
