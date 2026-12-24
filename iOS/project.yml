@@ -5,6 +5,12 @@ options:
 packages:
   DiveVoice:
     path: Voice
+  # sherpa-onnx (k2-fsa, Apache-2.0) for the optional SenseVoice offline
+  # ears. Pinned exactly; its Package.swift pins the iOS static
+  # xcframework by SHA-256 checksum and onnxruntime-libs 1.32.0.
+  SherpaOnnx:
+    url: https://github.com/k2-fsa/sherpa-onnx
+    exactVersion: 2.0.4
 settings:
   base:
     CODE_SIGN_STYLE: Automatic
@@ -62,6 +68,8 @@ targets:
         BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).pairing.*"]
     dependencies:
       - package: DiveVoice
+      - package: SherpaOnnx
+        product: sherpa-onnx
       - sdk: SystemConfiguration.framework
       - sdk: Security.framework
       - sdk: NetworkExtension.framework

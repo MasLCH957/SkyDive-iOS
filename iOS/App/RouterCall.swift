@@ -34,7 +34,7 @@ import Speech
     /// Owner paused the call: ears closed, work cancelled, line kept.
     private(set) var paused = false
     private var capture: PhoneCapture?
-    private var ears: RouterEars?
+    private var ears: (any EarsBox)?
     private var active = false
     private var now: Double { LinkBox.clock }
     var alive: Bool { active && valid?() == true }
@@ -86,7 +86,8 @@ import Speech
         var greeted = false, failures = 0
         // Only listening needs a lasting line. If it drops, the work goes on.
         while true {
-            let ears = RouterEars(key: key, model: setup.ears)
+            let ears: any EarsBox = GeminiChoice.engine == .sensevoice
+                ? SenseEars() : RouterEars(key: key, model: setup.ears)
             self.ears = ears
             do {
                 try await ears.open()

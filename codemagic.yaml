@@ -31,6 +31,7 @@ workflows:
       - name: Build unsigned app
         script: |
           cd build/TestFlight/src
+          xcodebuild -resolvePackageDependencies -project MobileDive.xcodeproj -scheme MobileDive
           xcodebuild -project MobileDive.xcodeproj -scheme MobileDive \
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath "$CM_BUILD_DIR/build/DerivedData" \

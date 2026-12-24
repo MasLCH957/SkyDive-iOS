@@ -217,17 +217,27 @@ private struct SettingsVoice: View {
     @State private var geminiSaved = GeminiVault.saved
     @State private var geminiNote: String?
     @State private var geminiModel = GeminiChoice.model
+    @StateObject private var senseStore = SenseModelStore.shared
+    @State private var senseNote: String?
     private var gemini: Bool { engine == VoiceEngine.gemini.rawValue }
+    private var sense: Bool { engine == VoiceEngine.sensevoice.rawValue }
+    private var voiceFooter: String {
+        if gemini {
+            return "Gemini Live hears you, sees your screen about once a second and speaks back over one connection. It uses your Gemini key and its quota; the free tier may run out. Applies from the next call, with Your own API."
+        }
+        if sense {
+            return "SenseVoice hears you on this phone, offline, in Chinese and English; your configured API model sees the screen and acts. The model is downloaded once below and can be deleted any time."
+        }
+        return "iOS hears you on this phone; your configured API model sees the screen and acts."
+    }
     var body: some View {
         FlightSection(title: "Voice",
-            footer: gemini
-                ? "Gemini Live hears you, sees your screen about once a second and speaks back over one connection. It uses your Gemini key and its quota; the free tier may run out. Applies from the next call, with Your own API."
-                : "iOS hears you on this phone; your configured API model sees the screen and acts.") {
+            footer: voiceFooter) {
             ForEach(VoiceEngine.allCases) { choice in
-                Button { engine = choice.rawValue } label: {
+                Button { pick(choice) } label: {
                     FlightRow(title: LocalizedStringKey(choice.name),
-                              note: choice == .ios ? "Default, works offline for speech" : "Full-duplex voice, needs a Gemini key",
-                              icon: choice == .ios ? "ear.fill" : "waveform", hue: .rose) {
+                              note: LocalizedStringKey(choice.note),
+                              icon: choice.icon, hue: .rose) {
                         Image(systemName: engine == choice.rawValue ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(engine == choice.rawValue ? FlightPalette.sea : FlightPalette.detail.opacity(0.4))
                     }
@@ -235,6 +245,7 @@ private struct SettingsVoice: View {
                 .buttonStyle(RowButton())
                 .accessibilityIdentifier("flight.engine." + choice.rawValue)
             }
+            senseModelRows
             if gemini {
                 Button { pasteGeminiKey() } label: {
                     FlightRow(title: "Gemini key", note: geminiSaved ? "Saved on this phone" : "Paste from clipboard",
@@ -272,7 +283,73 @@ private struct SettingsVoice: View {
                 Switch(title: "Listen while speaking", note: "Talk over the answers any time", icon: "ear.fill", hue: .rose, on: $listens)
             }
         }
-        .onAppear { geminiSaved = GeminiVault.saved }
+        .onAppear {
+            geminiSaved = GeminiVault.saved
+            senseStore.refresh()
+        }
+    }
+    private func pick(_ choice: VoiceEngine) {
+        engine = choice.rawValue
+        if choice == .sensevoice && !SenseModel.installed {
+            senseNote = "Download the SenseVoice model below first, then start a call."
+        } else {
+            senseNote = nil
+        }
+    }
+    @ViewBuilder private var senseModelRows: some View {
+        switch senseStore.state {
+        case .installed:
+            FlightRow(title: "SenseVoice model",
+                      note: LocalizedStringKey(senseInstalledNote),
+                      icon: "checkmark.circle.fill", hue: .mint)
+            Button(role: .destructive) {
+                senseStore.delete()
+                senseNote = "SenseVoice model deleted."
+            } label: {
+                FlightRow(title: "Delete SenseVoice model", icon: "trash", hue: .rose)
+            }
+            .buttonStyle(RowButton()).accessibilityIdentifier("flight.sensevoice.delete")
+        case .downloading(let fraction, let file):
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: senseProgressNote(fraction: fraction, file: file))
+                    .font(.footnote).foregroundStyle(FlightPalette.detail)
+                ProgressView(value: fraction)
+            }
+            .padding(.horizontal, 18).padding(.vertical, 10)
+            Button(role: .destructive) { senseStore.cancel() } label: {
+                FlightRow(title: "Cancel download", icon: "xmark.circle", hue: .rose)
+            }
+            .buttonStyle(RowButton()).accessibilityIdentifier("flight.sensevoice.cancel")
+        case .verifying:
+            FlightRow(title: "SenseVoice model", note: "Verifying download…",
+                      icon: "hourglass", hue: .sky)
+        case .missing, .failed:
+            Button { senseStore.download() } label: {
+                FlightRow(title: "Download SenseVoice model",
+                          note: "About 240 MB, Wi-Fi recommended. Stored on this phone only.",
+                          icon: "arrow.down.circle", hue: .sky) { RowArrow() }
+            }
+            .buttonStyle(RowButton()).accessibilityIdentifier("flight.sensevoice.download")
+        }
+        if case .failed(let message) = senseStore.state {
+            senseText(message)
+        }
+        if let senseNote {
+            senseText(senseNote)
+        }
+    }
+    private var senseInstalledNote: String {
+        let mb = Double(SenseModel.diskBytes) / 1_000_000
+        return String(format: "Downloaded, %.0f MB on this phone. Works offline.", mb)
+    }
+    private func senseProgressNote(fraction: Double, file: String) -> String {
+        let percent = Int(fraction * 100)
+        return "Downloading \(file) — \(percent)% of about 240 MB. Keep SkyDive open; Wi-Fi recommended."
+    }
+    private func senseText(_ message: String) -> some View {
+        Text(verbatim: message).font(.footnote).foregroundStyle(FlightPalette.detail)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 18).padding(.bottom, 8)
     }
     private func pasteGeminiKey() {
         guard let key = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines),

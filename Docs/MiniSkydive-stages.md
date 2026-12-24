@@ -17,16 +17,20 @@ Mobile Dive body. Done so far:
   Five-minute cooldown, at most six checks an hour, off by default because
   each check is a paid request. Settings → Assistant → Proactive watching.
 
-## Not done: SenseVoice offline ASR
+## Done (unverified on device): SenseVoice offline ASR
 
-MiniSkydive bundles SenseVoice-Small (int8) via sherpa-onnx. Porting needs
-the sherpa-onnx iOS static libraries (or building them), the model files
-(tens of MB in the IPA), a VAD, and CI changes to fetch and link them.
-None of that is in the current Codemagic/GitHub build, and it could not be
-verified end-to-end here, so no half-finished engine is shipped. Current
-speech recognition is iOS `SFSpeechRecognizer` (zh-CN, on-device first).
-Next step when wanted: vendor sherpa-onnx iOS xcframework + SenseVoice
-model, add a speech-engine picker, compare Chinese accuracy on device.
+Optional third voice engine (Settings -> Voice, off by default):
+sherpa-onnx 2.0.4 pinned via SwiftPM in `iOS/project.yml` (its manifest
+checksums the iOS static xcframework; onnxruntime-libs 1.32.0). The
+SenseVoice-Small int8 model (239,233,841-byte `model.int8.onnx` +
+315,894-byte `tokens.txt`, pinned Hugging Face revision of
+csukuangfj's sherpa-onnx export) is not bundled: the owner downloads it
+in Settings (about 240 MB, Wi-Fi recommended), SHA-256 verified, stored
+in Application Support, deletable there. Energy VAD segments the mic,
+the segment is re-decoded about once a second for partials and once at
+sentence end; `<|...|>` tags are stripped. Missing/corrupt model fails
+with a message and the owner can switch back to iOS speech. Not yet
+device-verified: download, recognition quality/latency, memory.
 
 ## Not done: Gemini Live full-duplex
 

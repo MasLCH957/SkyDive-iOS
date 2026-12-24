@@ -7,9 +7,29 @@ import Security
 /// audio and screen frames up, native audio and tool calls down).
 /// Gemini Live is opt-in; the iOS path stays the default and untouched.
 enum VoiceEngine: String, CaseIterable, Identifiable {
-    case ios, gemini
+    case ios, sensevoice, gemini
     var id: String { rawValue }
-    var name: String { self == .ios ? "iOS speech + your API" : "Gemini Live" }
+    var name: String {
+        switch self {
+        case .ios: return "iOS speech + your API"
+        case .sensevoice: return "SenseVoice offline + your API"
+        case .gemini: return "Gemini Live"
+        }
+    }
+    var note: String {
+        switch self {
+        case .ios: return "Default, works offline for speech"
+        case .sensevoice: return "On-phone Chinese recognition, model download below"
+        case .gemini: return "Full-duplex voice, needs a Gemini key"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .ios: return "ear.fill"
+        case .sensevoice: return "waveform.badge.mic"
+        case .gemini: return "waveform"
+        }
+    }
 }
 
 enum GeminiChoice {
