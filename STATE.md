@@ -68,6 +68,11 @@ Read this file before changing build, signing, pairing, or agent behavior. It re
 - `deliver` log lines mask typed text (`text("***")`), closing the remaining plain-text leak seen in the 23:50 task log (`deliver text("zhelishi"): ok`); `flight start/end` lines include test flag and shared-picture note.
 - Version bumped to 33.
 
+## 2026-12-25 build34 log follow-up / 日志回归修复
+
+- Build33 device log review found: `Shared picture` missing from `flight end` and `lastReport` because `PhoneCapture.note` only had `content` on fold/landscape and `trackNote` only after `terminate()`; `session end tasks=0 first=-` when the first model turn was retried past `turn == 0`; retried `ask` turns had no reason; screen-share start took 9.3–9.5 s against a 12 s bound.
+- Fixes: `note` always sets shared size and reports live `tracks frame/audio` before terminate; start timeout raised to 20 s; `serve` counts the task once on the first completed turn (`counted`), so `requests`, `first` and `router-tally` are written again; `ask retry turn=… reason=…` logged for screen-moved and error retries.
+
 ## Next steps 下一步
 
 1. Record the latest `main` build number/result and on-device test (install method, pairing, LocalDevVPN, Pair / Check, permissions, exact Chinese voice tasks tested, including failures).

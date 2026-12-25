@@ -451,6 +451,11 @@ import Speech
         // after a burst of fast steps, or when the actor repeats itself.
         var acted = false, burst = 0, reflections = 0, lastStep = ""
         var repeats = MiniBrain.RepeatGuard(), stuck = false
+        // Count the task once, on the first turn that actually completes: a
+        // retried first request ("screen moved" / error) moves `turn` past 0,
+        // and gating on `turn == 0` silently lost requests, `first` and the
+        // router-tally write.
+        var counted = false
         for turn in 0..<50 {
             guard active, !Task.isCancelled else { return }
             // After one start-over the screen has to rest, or a long animation
@@ -508,6 +513,7 @@ import Speech
                 restarts += 1
                 counters["restarted", default: 0] += 1
                 actedAt = nil
+                DevLog.add("ask retry turn=\(turn) reason=screen-moved restarts=\(restarts)")
                 continue
             } catch {
                 guard active, !Task.isCancelled else { return }
@@ -515,6 +521,8 @@ import Speech
                 strikes += 1
                 counters["hands-failed", default: 0] += 1
                 let refusal = error as? Refusal
+                let why = refusal.map { "http \($0.status)" } ?? "\((error as NSError).domain) \((error as NSError).code)"
+                DevLog.add("ask retry turn=\(turn) reason=\(why) steps=\(steps.count)")
                 onTrouble?("hands \(refusal?.status ?? (error as NSError).code)")
                 // Worth asking again. A refused key or used-up credit isn't.
                 if let refusal, [401, 402, 403].contains(refusal.status) || strikes > 8 { mayRejoin = false; onError?(refusal.fault); return }
@@ -529,7 +537,13 @@ import Speech
             timings.append(String(format: "%@: asked %.2fs after the voice, first step %.2fs, all %.2fs", steps.isEmpty ? "words" : steps.map(\.name).joined(separator: "+"),
                                   asked - quietAt, (first == 0 ? now : first) - asked, now - asked))
             if timings.count > 200 { timings.removeFirst(100) }
-            if turn == 0 { requests += 1; firsts.append((first == 0 ? now : first) - quietAt) } else if before > 0 { paces.append((first == 0 ? now : first) - before) }
+            if !counted {
+                counted = true
+                requests += 1
+                firsts.append((first == 0 ? now : first) - quietAt)
+            } else if before > 0 {
+                paces.append((first == 0 ? now : first) - before)
+            }
             before = first == 0 ? now : first
             if steps.isEmpty {
                 // Plain words are an answer too.

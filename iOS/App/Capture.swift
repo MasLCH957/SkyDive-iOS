@@ -305,7 +305,13 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
             parts.append(content)
             if let frame = media?.note ?? lastFrame { parts.append("frame " + frame) }
         }
-        if !trackNote.isEmpty { parts.append(trackNote) }
+        if !trackNote.isEmpty {
+            parts.append(trackNote)
+        } else if let media {
+            // Called before terminate() (FlightLive reads the note first), so
+            // read the live track flags instead of waiting for the snapshot.
+            parts.append("tracks frame=\(media.lastFrameAt > 0 ? 1:0) audio=\(media.lastAudioAt > 0 ? 1:0)")
+        }
         if let streamError { parts.append(streamError) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
@@ -374,7 +380,9 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
             let config = SCStreamConfiguration()
             config.capturesAudio = false
             let points = filter.contentRect.size
-            if pose?.folds == true || points.width >= points.height {
+            // Set for every orientation: the report needs the shared size on
+            // portrait phones too, not only for folds and landscape.
+            if points.width > 0, points.height > 0 {
                 content = "\(Int(points.width.rounded()))x\(Int(points.height.rounded())) at \(filter.pointPixelScale)x"
             }
             if pose?.folds == true {
@@ -420,11 +428,12 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                     }
                     // Folding switches one screen off and the other on.
                     let gap: TimeInterval = pose?.folds == true ? 6 : 2
-                    // Before capture starts, 12 s bounds a hung startCapture();
-                    // after it starts, the ready window runs from that moment,
-                    // so a slow system start cannot eat the waiting time.
+                    // Before capture starts, 20 s bounds a hung startCapture()
+                    // (real starts were measured at 9.3-9.5 s); after it starts,
+                    // the ready window runs from that moment, so a slow system
+                    // start cannot eat the waiting time.
                     let anchor = max(requested, captureStartedAt ?? requested)
-                    if stage == .starting && now - anchor > 12 {
+                    if stage == .starting && now - anchor > 20 {
                         end(L.t("Couldn’t start sharing. Check your microphone and try again.", "无法开始共享。检查麦克风后重试。"))
                         return
                     }
