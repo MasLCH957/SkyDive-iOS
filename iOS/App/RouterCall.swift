@@ -41,6 +41,10 @@ import Speech
     private var now: Double { LinkBox.clock }
     var alive: Bool { active && valid?() == true }
     var stoppedByVoice: Bool { voiceStopped }
+    var hasActiveWork: Bool { active && work != nil }
+    var onAskResolved: ((UUID) -> Void)?
+    var questionPlaying: (() -> Bool)?
+    var needsReturnHome: (() -> Bool)?
     private let http: URLSession = {
         let setup = URLSessionConfiguration.ephemeral
         setup.timeoutIntervalForRequest = 20
@@ -60,6 +64,9 @@ import Speech
     private var pump: Task<Void, Never>?
     private var line = CallLine()
     private var asked: (id: UUID, yes: Bool?)?
+    private var questionWasPlaying = false, questionEndedAt = 0.0
+    private var tapLoop = TapLoopGuard()
+    private var movedRestartsTotal = 0
 
     /// Everything said and done, in words. Pictures are never kept.
     private(set) var history = [[String: Any]]()
@@ -111,7 +118,7 @@ import Speech
         history.removeAll { $0["role"] as? String == "system" }
         var greeted = false, failures = 0
         // Only listening needs a lasting line. If it drops, the work goes on.
-        while true {
+        while active {
             let ears: any EarsBox = GeminiChoice.engine == .sensevoice
                 ? SenseEars() : RouterEars(key: key, model: setup.ears)
             self.ears = ears
@@ -137,15 +144,27 @@ import Speech
                 }
             } catch {
                 ears.close()
-                if !active, greeted { return }
-                if error is CancellationError || error is GlideError { throw error }
+                if !active || Task.isCancelled { return }
+                if error is CancellationError { throw error }
                 failures += 1
                 errors += 1
-                if let fault = error as? FlightFault {
-                    if !greeted || failures > 4 { mayRejoin = ears.mayRetry; throw fault }
-                } else if !greeted, failures > 1 { throw FlightFault.service(L.t("Couldn’t reach \(setup.provider.name).", "无法连接 \(setup.provider.name)。"), by: setup.provider.name) }
+                let code = (error as NSError).code, domain = (error as NSError).domain
+                DevLog.add("ears reconnect failures=\(failures) err=\(domain) \(code)")
+                // Once the call is live, a transient speech recognizer failure must
+                // not kill screen control and sharing. Only give up early when the
+                // first connection never came up, or speech permission/recognition
+                // is permanently unavailable on this phone.
+                if !greeted {
+                    if let glide = error as? GlideError, glide.account { throw error }
+                    if let fault = error as? FlightFault { mayRejoin = ears.mayRetry; throw fault }
+                    if error is GlideError, failures > 1 {
+                        throw FlightFault.service(L.t("Couldn’t reach \(setup.provider.name).", "无法连接 \(setup.provider.name)。"), by: setup.provider.name)
+                    }
+                }
+                // A fresh recognizer instance gets its own budget on the next loop.
                 onTrouble?("ears \(failures)")
-                try await Task.sleep(for: .milliseconds(200 * failures * failures))
+                let waitMs = (error as? GlideError)?.account == true ? min(10000, 1000 * failures) : min(6000, 300 * failures * failures)
+                try? await Task.sleep(for: .milliseconds(waitMs))
             }
         }
     }
@@ -219,11 +238,15 @@ import Speech
     func answer(_ id: UUID, _ yes: Bool) {
         guard asked?.id == id, asked?.yes == nil else { return }
         asked?.yes = yes
+        onAskResolved?(id)
     }
 
     // MARK: Listening
 
     private func listen(_ heard: RouterEars.Words) {
+        let playing = questionPlaying?() == true
+        if questionWasPlaying, !playing { questionEndedAt = now }
+        questionWasPlaying = playing
         guard !paused else { return }
         let words = heard.text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard words.contains(where: { $0.isLetter || $0.isNumber }) else { return }
@@ -236,14 +259,15 @@ import Speech
         // token and can also appear inside the question read out loud.
         if let pending = asked, pending.yes == nil {
             guard heard.final else { return }
+            // While SkyDive reads the question out loud ("...是同一个人吗？"), the
+            // speaker feeds "是" into the microphone. Never let the TTS voice answer.
+            if playing || now - questionEndedAt < 0.35 { return }
+            if echoes(words) { counters["echo", default: 0] += 1; return }
             if let yes = Self.answerPhrase(words) {
                 DevLog.add("asked answered by voice: \(yes ? "yes" : "no")")
                 answer(pending.id, yes)
                 return
             }
-            // A stop phrase is a "no" to the question, and then the usual
-            // stop handling below still cancels the task. Any other speech
-            // waits for the answer instead of starting a new task.
             guard MiniBrain.isStopPhrase(words) else { return }
             answer(pending.id, false)
         }
@@ -459,14 +483,24 @@ import Speech
 
     private func serve(_ words: String, gate: Gate) async {
         if quietAt == 0 { quietAt = now }
+        movedRestartsTotal = 0
+        tapLoop = TapLoopGuard()
+        let taskHistoryStart = history.count
         var opened = ""
         if let ahead, await ahead.done.value { opened = "\n(You already opened \(ahead.app) while they were talking.)" }
         let request: [String: Any] = ["role": "user", "content": "The owner says: " + words + opened]
         var before = 0.0
         var kept = false, finished = false
+        var lastStep = ""
         defer {
-            // A request the owner talked over is closed, so it isn't taken up again.
-            if kept, !finished { history.append(["role": "assistant", "content": "I stopped there, because the owner said something new."]) }
+            // An interrupted task leaves dozens of failed tool turns behind; they
+            // poison the next task ("tap clear" x35). Collapse this task's messages
+            // into one note so no orphan tool_call remains and history stays clean.
+            if kept, !finished {
+                if history.count > taskHistoryStart { history.removeSubrange(taskHistoryStart..<history.count) }
+                let lastNote = lastStep.isEmpty ? "" : " Last action tried: \(String(lastStep.prefix(120))). Do not repeat it blindly."
+                history.append(["role": "user", "content": "The owner asked: \(words)\n[Interrupted before finishing.\(lastNote)]"])
+            }
             if finished, !ignored { SessionMemory.add(task: words, result: lastTold) }
         }
         func keep() { if !kept { kept = true; history.append(request) } }
@@ -474,7 +508,7 @@ import Speech
         var actedAt: Double?, restarts = 0
         // MiniSkydive slow reflection: verify before believing "done",
         // after a burst of fast steps, or when the actor repeats itself.
-        var acted = false, burst = 0, reflections = 0, lastStep = ""
+        var acted = false, burst = 0, reflections = 0
         var repeats = MiniBrain.RepeatGuard(), stuck = false
         // Count the task once, on the first turn that actually completes: a
         // retried first request ("screen moved" / error) moves `turn` past 0,
@@ -511,7 +545,7 @@ import Speech
             }
             DevLog.add("ask turn=\(turn) history=\(history.count) steps=\(steps.count)")
             do {
-                for try await piece in try ask(history + (kept ? [] : [request]) + [picture], watch: restarts == 0) {
+                for try await piece in try ask(history + (kept ? [] : [request]) + [picture], watch: movedRestartsTotal < 2) {
                     if let words = piece.text { text += words }
                     for call in piece.calls {
                         while steps.count <= call.index { steps.append(Step()) }
@@ -536,9 +570,10 @@ import Speech
             } catch is CancellationError { return } catch is Moved {
                 // The screen went on changing after the picture. Nothing was done yet.
                 restarts += 1
+                movedRestartsTotal += 1
                 counters["restarted", default: 0] += 1
                 actedAt = nil
-                DevLog.add("ask retry turn=\(turn) reason=screen-moved restarts=\(restarts)")
+                DevLog.add("ask retry turn=\(turn) reason=screen-moved restarts=\(restarts) total=\(movedRestartsTotal)")
                 continue
             } catch {
                 guard active, !Task.isCancelled else { return }
@@ -705,7 +740,8 @@ import Speech
         if TakeoverGate.shared.blocksActions, step.name != "reply", step.name != "ignore" {
             return outcome(false, "The owner has taken over. Wait until they hand back.")
         }
-        switch PhoneMove.read(step.name, step.arguments.isEmpty ? "{}" : step.arguments, size: hands.pixels ? shown?.size ?? (1000, 1000) : (1000, 1000)) {
+        if step.name != "tap" && step.name != "wait" { tapLoop.breakChain() }
+        switch PhoneMove.read(step.name, step.arguments.isEmpty ? "{}" : step.arguments, size: hands.pixels ? shown?.size ?? (1000, 1000) : (1000, 1000), allowThen: hands.chains == true) {
         case .refused(let why): return outcome(false, why)
         case .ignore: over = true; ignored = true; return outcome(true)
         case .reply(let text):
@@ -733,25 +769,9 @@ import Speech
             #if DEBUG
             timings.append("tap \(step.arguments)")
             #endif
-            if let why = outdated(x, y, first: first) { counters["moved", default: 0] += 1; return outcome(false, why) }
-            // A name that sounds right but is written with other characters:
-            // ask the owner before this tap picks the wrong person.
-            if let doubt = await nameDoubt(x: x, y: y, words: words) {
-                counters["guard-ask", default: 0] += 1
-                let verdict = await askName(nameQuestion(doubt))
-                let said = verdict.map { $0 ? "yes" : "no" } ?? "unavailable"
-                DevLog.add("guard name shown=\(doubt.shown) asked=\(doubt.asked) answer=\(said)")
-                switch verdict {
-                case .some(true):
-                    confirmedNames.insert(doubt.shown)
-                    // Asking can bring Skydive to the front and back, so
-                    // the screen may have moved while the question waited.
-                    if let why = outdated(x, y, first: false) { counters["moved", default: 0] += 1; return outcome(false, why) }
-                case .some(false):
-                    return outcome(false, "Not the right person: the screen shows “\(doubt.shown)”, but the owner wants “\(doubt.asked)”. Do not tap “\(doubt.shown)” again. Clear the field and search again for “\(doubt.asked)”.")
-                case .none:
-                    break
-                }
+            if let why = await guardTap(x: x, y: y, step: step, words: words, first: first, over: &over) {
+                counters["moved", default: 0] += 1
+                return outcome(false, why)
             }
             lastTap = (x, y)
             moved = now
@@ -766,13 +786,14 @@ import Speech
             return await deliver([.hold(x, y, seconds)]) ? outcome(true) : outcome(false, "It didn't arrive.")
         case .taps(let points):
             for (index, point) in points.enumerated() {
-                if let why = outdated(point.x, point.y, first: first && index == 0) {
+                if let why = await guardTap(x: point.x, y: point.y, step: step, words: words, first: first && index == 0, over: &over) {
                     counters["moved", default: 0] += 1
-                    return outcome(false, index == 0 ? why : "Only the first \(index) taps were done. " + why)
+                    return outcome(false, (index == 0 ? "" : "Only the first \(index) taps were done. ") + why)
                 }
                 lastTap = (point.x, point.y)
                 moved = now
                 guard await deliver([.tap(point.x, point.y)]) else { return outcome(false, "Only the first \(index) taps arrived.") }
+                if index + 1 < points.count { await settle(since: now, least: 0.15, most: 0.6) }
             }
             return outcome(true)
         case .gestures(let gestures):
@@ -817,9 +838,10 @@ import Speech
             }
             guard gesture.valid, alive, !Task.isCancelled else {
                 if !gesture.valid { lastDeliverFailure = "invalid gesture" }
+                else if !alive, needsReturnHome?() == true { lastDeliverFailure = "SkyDive app is in the foreground; it is returning to your app, try again shortly" }
                 else if !alive { lastDeliverFailure = "control channel down (alive=false) even after waiting" }
-                else { lastDeliverFailure = "cancelled" }
-                DevLog.add("deliver refused: valid=\(gesture.valid) alive=\(alive)")
+                else { lastDeliverFailure = "cancelled because the owner gave a new instruction" }
+                DevLog.add("deliver refused: valid=\(gesture.valid) alive=\(alive) cancelled=\(Task.isCancelled) fg=\(needsReturnHome?() == true)")
                 return false
             }
             // Nothing was sent yet, so waiting for a repair is safe.
@@ -900,70 +922,242 @@ import Speech
         guard await onAsk?(request) == true else { return false }
         let end = now + 90
         while asked?.yes == nil, now < end, active, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(40)) }
-        return asked?.yes == true && active
+        let allowed = asked?.yes == true && active && !Task.isCancelled
+        onAskResolved?(request.id)
+        return allowed
+    }
+
+    // MARK: Tap loop hard stop
+
+    /// Hard stop independent of the model: tapping the same spot over and over
+    /// while the screen barely changes cannot continue past a few taps, no
+    /// matter how many reflection rounds have been spent.
+    private struct TapLoopGuard {
+        private var lastKey = ""
+        private var streak = 0
+        private var streakNoChange = false
+        private var lastOutline = [UInt8]()
+        private var totalHits = [String: Int]()
+
+        mutating func breakChain() {
+            streak = 0
+            lastKey = ""
+            streakNoChange = false
+            lastOutline = []
+        }
+
+        func blockedAlready(x: Double, y: Double) -> String? {
+            let k = Self.keyFor(x, y)
+            if totalHits[k, default: 0] >= 12 || (streakNoChange && k == lastKey && streak >= 4) {
+                return "Blocked by repeat-tap guard: you tapped this same spot repeatedly without reaching your goal. Do NOT tap that spot again. Use press with button \"delete\" (and times) to erase text, press back, scroll, or choose a different approach."
+            }
+            return nil
+        }
+
+        private static func keyFor(_ x: Double, _ y: Double) -> String {
+            "\(Int(min(max(x, 0), 0.999) * 40))_\(Int(min(max(y, 0), 0.999) * 80))"
+        }
+
+        mutating func record(x: Double, y: Double, outline: [UInt8]) -> Int {
+            let k = Self.keyFor(x, y)
+            totalHits[k, default: 0] += 1
+            let changed = lastOutline.isEmpty ? 9999 : ScreenPatch.changedCells(lastOutline, outline)
+            if k == lastKey, changed < 50 {
+                streak += 1
+                streakNoChange = true
+            } else {
+                streak = 1
+                streakNoChange = false
+            }
+            lastKey = k
+            lastOutline = outline
+            if streak >= 3 || totalHits[k, default: 0] >= 6 {
+                DevLog.add("tap repeat streak=\(streak) total=\(totalHits[k] ?? 0) cells=\(changed)")
+            }
+            return streak
+        }
+    }
+
+    /// Shared checks for every tap (single or batched): outdated screen, hard
+    /// repeat-tap guard, then the homophone name guard. Returns nil to tap.
+    private func guardTap(x: Double, y: Double, step: Step, words: String, first: Bool, over: inout Bool) async -> String? {
+        if Task.isCancelled { return "Cancelled." }
+        if let why = outdated(x, y, first: first) { return why }
+        if let reason = tapLoop.blockedAlready(x: x, y: y) {
+            counters["tap-loop", default: 0] += 1
+            return reason
+        }
+
+        let target = targetLabel(step.arguments)
+        if let doubt = await nameDoubt(x: x, y: y, words: words, target: target) {
+            counters["guard-ask", default: 0] += 1
+            let pairKey = "\(doubt.shown)|\(doubt.asked)"
+            let verdict = await askName(nameQuestion(doubt))
+            let said = verdict.logName
+            DevLog.add("guard name shown=\(doubt.shown) asked=\(doubt.asked) answer=\(said)")
+            switch verdict {
+            case .yes:
+                confirmedNames.insert(pairKey)
+                if let why = outdated(x, y, first: false) { return why }
+            case .no:
+                return "Not the right person: the screen shows “\(doubt.shown)”, but the owner wants “\(doubt.asked)”. Do not tap “\(doubt.shown)” again. Clear the field (use delete presses) and search again for “\(doubt.asked)”."
+            case .timeout:
+                counters["guard-timeout", default: 0] += 1
+                return "The owner did not confirm the name “\(doubt.shown)” in time, so nothing was tapped. Do NOT tap that name. Reply asking the owner to confirm the exact characters of the name."
+            case .unavailable:
+                break
+            }
+        }
+
+        // Snapshot current screen outline for the next tap's change check.
+        var outline: [UInt8] = []
+        if let frame = capture?.latestFrame {
+            outline = await Task.detached(priority: .userInitiated) { ScreenPatch.outline(frame) }.value
+        }
+        let streak = tapLoop.record(x: x, y: y, outline: outline)
+        if streak >= 3 { counters["tap-repeat", default: 0] += 1 }
+        return nil
+    }
+
+    private func targetLabel(_ arguments: String) -> String {
+        guard let body = (try? JSONSerialization.jsonObject(with: Data(arguments.utf8))) as? [String: Any] else { return "" }
+        return (body["target"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // MARK: Name guard
 
-    /// Whether the instruction is about finding a person: only those pay
-    /// for one on-device OCR read before each tap.
-    private func looksLikeNameTask(_ words: String) -> Bool {
-        for marker in ["发消息", "发微信", "发短信", "发给", "发个", "联系", "打电话", "打给", "加好友", "加个好友", "找一下", "转告", "回复", "备注"] where words.contains(marker) {
-            return true
+    private enum NameVerdict {
+        case yes, no, timeout, unavailable
+        var logName: String {
+            switch self {
+            case .yes: return "yes"
+            case .no: return "no"
+            case .timeout: return "timeout"
+            case .unavailable: return "unavailable"
+            }
         }
-        let lower = words.lowercased()
-        for marker in ["message", "contact", "text "] where lower.contains(marker) {
-            return true
-        }
-        let chars = Array(words)
-        guard let start = chars.firstIndex(of: "给") else { return false }
-        let verbs: [Character] = ["发", "打", "说", "写", "回", "转", "拜"]
-        for i in (start + 1)..<min(chars.count, start + 6) {
-            guard isHan(chars[i]) else { break }
-            if verbs.contains(chars[i]) { return i - start - 1 >= 2 }
-        }
-        return false
     }
 
-    /// A tap landing on a name that sounds like the name in the instruction
-    /// but is written with other characters: a homophone that would pick a
-    /// different person (黄志宏 vs 黄志鸿). Nil when there is nothing to ask.
-    private func nameDoubt(x: Double, y: Double, words: String) async -> (shown: String, asked: String)? {
-        guard looksLikeNameTask(words), let frame = capture?.latestFrame else { return nil }
+    private func looksLikeNameTask(_ words: String, target: String) -> Bool {
+        for marker in ["发消息", "发微信", "发短信", "发给", "发个", "联系", "打电话", "打给", "加好友", "加个好友", "转告", "备注"] where words.contains(marker) {
+            return true
+        }
+        // Directional verbs: only when not "给我..." (asking SkyDive itself).
+        if !words.contains("给我") {
+            for verb in ["给", "找", "跟", "向", "叫"] where words.contains(verb) {
+                if let idx = words.range(of: verb)?.upperBound, words.distance(from: idx, to: words.endIndex) >= 2 { return true }
+            }
+        }
+        let lower = words.lowercased()
+        for marker in ["message", "contact", "text ", "send to", "call "] where lower.contains(marker) {
+            return true
+        }
+        // The model's own tap target says it is aiming at a contact/name row.
+        if target.contains("联系人") || target.contains("聊天") || target.contains("会话") || target.contains("好友") || target.contains("候选") { return true }
+        return !nameCandidates(words, target: "").isEmpty
+    }
+
+    /// A tap landing on a name that sounds like a name in the instruction (or in
+    /// the model's target description) but is written with other characters.
+    private func nameDoubt(x: Double, y: Double, words: String, target: String) async -> (shown: String, asked: String)? {
+        guard looksLikeNameTask(words, target: target), let frame = capture?.latestFrame else { return nil }
         let anchors = await VisionTools.anchors(in: frame, timeout: 0.6, force: true)
         guard !anchors.isEmpty else { return nil }
         let point = CGPoint(x: min(max(x, 0), 1), y: min(max(y, 0), 1))
-        guard let hit = anchors.first(where: { $0.rect.insetBy(dx: -0.03, dy: -0.012).contains(point) }) else { return nil }
-        let shown = hit.text
-        guard (2...4).contains(shown.count), shown.allSatisfy(isHan), !confirmedNames.contains(shown) else { return nil }
-        let dial = sound(shown)
-        guard !dial.isEmpty else { return nil }
-        let same = hanWindows(words, length: shown.count)
-        if !same.contains(shown), let asked = same.first(where: { sound($0) == dial }) {
-            return (shown, asked)
+        // Prefer smaller boxes (exact label) over a whole row container, then
+        // nearest center. Do not give up when the first box has suffix text.
+        let hits = anchors.filter { $0.rect.insetBy(dx: -0.025, dy: -0.012).contains(point) }.sorted { a, b in
+            let areaA = a.rect.width * a.rect.height, areaB = b.rect.width * b.rect.height
+            if abs(areaA - areaB) > 0.0004 { return areaA < areaB }
+            let da = hypot(a.rect.midX - point.x, a.rect.midY - point.y)
+            let db = hypot(b.rect.midX - point.x, b.rect.midY - point.y)
+            return da < db
         }
-        // The instruction agrees with the screen: only an alternate
-        // transcript that spells a name differently still raises doubt.
+        guard !hits.isEmpty else { return nil }
+
+        // Expected name windows from the instruction (verb-led names) plus
+        // contact-like target labels; full-utterance windows only for 3-4 chars.
+        let expectedFromWords = nameCandidates(words, target: target)
+        for hit in hits {
+            for len in [3, 2, 4] {
+                for shownWin in hanWindows(hit.text, length: len) {
+                    guard !shownWin.allSatisfy({ $0 == shownWin.first! }) else { continue }
+                    let dial = sound(shownWin)
+                    guard dial.count >= 4 else { continue }
+                    let expected = expectedFromWords.filter { Array($0).count == len }
+                    let pool = expected.isEmpty ? hanWindows(words, length: len).filter { _ in len >= 3 } : expected
+                    if let asked = pool.first(where: { $0 != shownWin && sound($0) == dial }),
+                       !confirmedNames.contains("\(shownWin)|\(asked)") {
+                        return (shownWin, asked)
+                    }
+                }
+            }
+        }
+        // Instruction agrees with screen: alternate transcripts that spell a
+        // name differently still raise doubt.
         for alt in heardAlts where alt != words {
-            if let asked = hanWindows(alt, length: shown.count).first(where: { $0 != shown && sound($0) == dial }) {
-                return (shown, asked)
+            let altNames = nameCandidates(alt, target: "")
+            guard !altNames.isEmpty else { continue }
+            for hit in hits {
+                for shownWin in altNames.flatMap({ hanWindows(hit.text, length: Array($0).count) }) {
+                    let dial = sound(shownWin)
+                    if let asked = altNames.first(where: { $0 != shownWin && sound($0) == dial }),
+                       !confirmedNames.contains("\(shownWin)|\(asked)") {
+                        return (shownWin, asked)
+                    }
+                }
             }
         }
         return nil
     }
 
-    /// Ask the owner, out loud, whether a doubtful spelling is the person
-    /// they meant. Nil when the question could not be shown: the guard must
-    /// never freeze a call just because it could not ask.
-    private func askName(_ question: String) async -> Bool? {
+    private func nameCandidates(_ text: String, target: String) -> [String] {
+        var out = [String]()
+        let chars = Array(text)
+        let verbs: [Character] = ["给", "找", "跟", "向", "叫"]
+        for (i, ch) in chars.enumerated() where verbs.contains(ch) {
+            var buf = ""
+            for j in (i + 1)..<chars.count {
+                let c = chars[j]
+                if isHan(c), !"发打说写回转拜个一下".contains(c) {
+                    if buf.count < 4 { buf.append(c) } else { break }
+                } else { break }
+            }
+            for len in [3, 2] where buf.count >= len {
+                let pre = String(buf.prefix(len))
+                if !out.contains(pre) { out.append(pre) }
+            }
+        }
+        // Contact context in target (e.g. "联系人 黄志宏" or "黄志宏 候选")
+        let tChars = Array(target)
+        let filler: Set<Character> = ["联", "系", "人", "聊", "天", "会", "话", "好", "友", "候", "选", "搜", "索"]
+        for i in 0..<tChars.count {
+            for len in [3, 2] where i + len <= tChars.count {
+                let s = String(tChars[i..<(i + len)])
+                if s.allSatisfy(isHan) && !s.allSatisfy({ filler.contains($0) }) && !out.contains(s) {
+                    out.append(s)
+                }
+            }
+        }
+        return out
+    }
+    /// Ask the owner, out loud, whether a doubtful spelling is the person meant.
+    /// Only an unavailable prompt fails open; silence on an open prompt never
+    /// permits the tap.
+    private func askName(_ question: String) async -> NameVerdict {
         let request = OwnerAsk(["text": question])
         asked = (request.id, nil)
         defer { asked = nil; onAsked?(request) }
-        guard await onAsk?(request) == true else { return nil }
+        guard let askHandler = onAsk, await askHandler(request) else { return .unavailable }
         let end = now + 90
         while asked?.yes == nil, now < end, active, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(40)) }
-        guard asked?.yes != nil, active, !Task.isCancelled else { return nil }
-        return asked?.yes == true
+        if let yes = asked?.yes, active, !Task.isCancelled {
+            onAskResolved?(request.id)
+            return yes ? .yes : .no
+        }
+        // Dismiss the pending question UI too, without treating silence as yes.
+        onAskResolved?(request.id)
+        return .timeout
     }
 
     private func nameQuestion(_ doubt: (shown: String, asked: String)) -> String {
@@ -971,12 +1165,10 @@ import Speech
         let askedHint = differingHint(doubt.asked, doubt.shown)
         let shownPart = shownHint.isEmpty ? "“\(doubt.shown)”" : "“\(doubt.shown)”（\(shownHint)）"
         let askedPart = askedHint.isEmpty ? "“\(doubt.asked)”" : "“\(doubt.asked)”（\(askedHint)）"
-        return "屏幕上显示的是\(shownPart)，您说的是\(askedPart)。是同一个人吗？"
+        let tail = shownHint.isEmpty || askedHint.isEmpty ? "是同一个人吗？听不清的话请看屏幕上的字。" : "是同一个人吗？"
+        return "屏幕上显示的是\(shownPart)，您说的是\(askedPart)。\(tail)"
     }
 
-    /// A word that pins down each differing character when read aloud, so
-    /// the owner can tell 宏 from 鸿 in speech: the two names sound the
-    /// same, only the characters differ.
     private func differingHint(_ text: String, _ other: String) -> String {
         let a = Array(text), b = Array(other)
         guard a.count == b.count else { return "" }
@@ -1019,16 +1211,34 @@ import Speech
         return nil
     }
 
-    private static let yesPhrases: Set<String> = ["是", "是的", "是的是的", "对", "对的", "嗯", "嗯嗯", "好", "好的", "可以", "行", "行的", "没问题", "是啊", "是的呢", "ok", "okay", "yes", "yeah", "yep", "sure", "correct", "right"]
+    private static let yesPhrases: Set<String> = ["是", "是的", "是的是的", "对", "对的", "好的", "可以", "行", "行的", "没问题", "是啊", "是的呢", "确定", "对的对的", "ok", "okay", "yes", "yeah", "yep", "sure", "correct", "right"]
     private static let noPhrases: Set<String> = ["不", "不是", "不对", "不可以", "不行", "不要", "别", "算了", "取消", "停", "no", "nope", "not", "wrong", "cancel", "stop"]
     private static let wordHints: [Character: String] = [
-        "宏": "宏伟的宏", "鸿": "鸿雁的鸿", "红": "红色的红", "洪": "洪水的洪",
-        "志": "志向的志", "智": "智慧的智", "治": "治理的治", "至": "到来的至",
-        "明": "明天的明", "铭": "铭记的铭", "名": "名字的名", "丽": "美丽的丽",
-        "力": "力量的力", "莉": "茉莉的莉", "军": "军队的军", "俊": "英俊的俊",
-        "杰": "杰出的杰", "洁": "清洁的洁", "伟": "伟大的伟", "纬": "经纬的纬",
-        "静": "安静的静", "晶": "水晶的晶", "敏": "敏捷的敏", "民": "人民的民",
-        "强": "坚强的强", "墙": "墙壁的墙", "洋": "海洋的洋", "阳": "太阳的阳",
+        "宏": "宏伟的宏", "鸿": "鸿雁的鸿", "红": "红色的红", "洪": "洪水的洪", "弘": "弘扬的弘", "泓": "一泓清水的泓",
+        "闳": "闳深的闳", "志": "志向的志", "智": "智慧的智", "治": "治理的治", "至": "到来的至", "致": "致敬的致",
+        "芷": "白芷的芷", "祉": "福祉的祉", "明": "明天的明", "铭": "铭记的铭", "名": "名字的名", "鸣": "鸣叫的鸣",
+        "茗": "香茗的茗", "丽": "美丽的丽", "莉": "茉莉的莉", "俐": "伶俐的俐", "立": "站立的立", "力": "力量的力",
+        "礼": "礼貌的礼", "李": "李子的李", "理": "道理的理", "黎": "黎明的黎", "军": "军队的军", "俊": "英俊的俊",
+        "君": "君子的君", "均": "平均的均", "峻": "峻岭的峻", "杰": "杰出的杰", "洁": "清洁的洁", "捷": "敏捷的捷",
+        "结": "结果的结", "界": "世界的界", "伟": "伟大的伟", "纬": "经纬的纬", "炜": "光明炜烨的炜", "静": "安静的静",
+        "晶": "水晶的晶", "精": "精神的精", "京": "北京的京", "景": "风景的景", "敬": "尊敬的敬", "靖": "靖安的靖",
+        "敏": "敏捷的敏", "民": "人民的民", "闽": "福建简称闽", "珉": "似玉美石的珉", "强": "坚强的强", "墙": "墙壁的墙",
+        "锵": "铿锵的锵", "洋": "海洋的洋", "阳": "太阳的阳", "杨": "杨柳的杨", "扬": "飘扬的扬", "羊": "绵羊的羊",
+        "倩": "倩影的倩", "茜": "茜草茜色的茜", "欠": "亏欠的欠", "曦": "晨曦的曦", "熙": "康熙的熙", "溪": "小溪的溪",
+        "希": "希望的希", "西": "东西的西", "夕": "夕阳的夕", "惜": "珍惜的惜", "锡": "金属锡的锡", "兮": "归去来兮的兮",
+        "夏": "夏天的夏", "霞": "晚霞的霞", "暇": "闲暇的暇", "侠": "侠义的侠", "逸": "安逸的逸", "毅": "毅力的毅",
+        "艺": "艺术的艺", "亦": "亦是的亦", "易": "容易的易", "奕": "神采奕奕的奕", "熠": "熠熠生辉的熠", "羿": "后羿射日的羿",
+        "忆": "回忆的忆", "梁": "桥梁的梁", "良": "良好的良", "凉": "凉爽的凉", "粮": "粮食的粮", "黄": "黄色的黄",
+        "煌": "辉煌的煌", "惶": "惶恐的惶", "簧": "弹簧的簧", "轩": "气宇轩昂的轩", "宣": "宣布的宣", "萱": "萱草的萱",
+        "暄": "寒暄的暄", "煊": "煊赫的煊", "宇": "宇宙的宇", "雨": "下雨的雨", "羽": "羽毛的羽", "语": "语言的语",
+        "玉": "玉石的玉", "昱": "日光昱昱的昱", "煜": "煜煜生辉的煜", "婷": "娉婷的婷", "廷": "朝廷的廷", "庭": "庭院的庭",
+        "挺": "挺拔的挺", "听": "听从的听", "晨": "早晨的晨", "辰": "星辰的辰", "宸": "宸宇的宸", "沉": "沉稳的沉",
+        "宁": "安宁的宁", "凝": "凝聚的凝", "柠": "柠檬的柠", "佳": "佳节美好的佳", "嘉": "嘉奖善良的嘉", "家": "家庭的家",
+        "加": "增加的加", "贾": "商贾的贾", "欣": "欢欣的欣", "新": "新旧的新", "心": "心灵的心", "芯": "芯片的芯",
+        "馨": "温馨的馨", "鑫": "三金鑫的鑫", "浩": "浩大的浩", "皓": "皓月的皓", "昊": "昊天的昊", "豪": "豪迈的豪",
+        "灏": "浩瀚灏气的灏", "子": "孩子的子", "梓": "梓木的梓", "紫": "紫色的紫", "姿": "姿态的姿", "涵": "涵养的涵",
+        "寒": "寒冷的寒", "函": "信函的函", "韩": "韩国的韩", "博": "渊博的博", "伯": "大伯的伯", "勃": "蓬勃的勃",
+        "瑞": "祥瑞的瑞", "睿": "睿智的睿", "蕊": "花蕊的蕊", "凯": "凯旋的凯", "恺": "和乐恺悌的恺", "铠": "铠甲的铠",
     ]
 
     // MARK: Screen
@@ -1160,11 +1370,13 @@ import Speech
         request.networkServiceType = .responsiveData
         request.httpBody = try JSONSerialization.data(withJSONObject: setup.body(messages, hands: hands, folds: capture?.pose?.folds == true))
         let looked = seen, started = now, sent = request
+        let headersSeen = LockedFlag()
         return AsyncThrowingStream { feed in
             var chosen = false
             let reader = Task { @MainActor [weak self] in
                 do {
-                    guard let (bytes, response) = try await self?.first(sent) else { feed.finish(); return }
+                    guard let (bytes, response) = try await self?.first(sent, headersSeen: headersSeen) else { feed.finish(); return }
+                    headersSeen.set()
                     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard status == 200 else {
                         #if DEBUG
@@ -1184,11 +1396,12 @@ import Speech
                         }
                         let delta = ((event["choices"] as? [[String: Any]])?.first?["delta"]) as? [String: Any]
                         var piece = Piece(text: delta?["content"] as? String)
+                        let thinking = delta?["reasoning_content"] as? String
                         piece.calls = (delta?["tool_calls"] as? [[String: Any]] ?? []).map {
                             let function = $0["function"] as? [String: Any]
                             return .init(index: $0["index"] as? Int ?? 0, id: $0["id"] as? String, name: function?["name"] as? String, arguments: function?["arguments"] as? String)
                         }
-                        if !piece.calls.isEmpty || piece.text?.isEmpty == false { chosen = true }
+                        if !piece.calls.isEmpty || piece.text?.isEmpty == false || thinking?.isEmpty == false { chosen = true }
                         feed.yield(piece)
                     }
                     feed.finish()
@@ -1196,8 +1409,17 @@ import Speech
             }
             let guardian = Task { @MainActor [weak self] in
                 while watch, !chosen, !Task.isCancelled, let self {
-                    if changedAt > started - 0.05, now - changedAt >= 0.09, ScreenPatch.differs(looked, seen) { feed.finish(throwing: Moved()); return }
-                    try? await Task.sleep(for: .milliseconds(25))
+                    let elapsed = now - started
+                    if elapsed >= 0.12, changedAt > started - 0.05 {
+                        let cells = ScreenPatch.changedCells(looked, seen)
+                        // Only a real page change abandons this request. Local pre-tap outdated() still protects each tap.
+                        let threshold = elapsed < 1.5 ? 260 : 650
+                        if cells >= threshold {
+                            DevLog.add("ask cancel screen-moved cells=\(cells) ms=\(Int(elapsed * 1000))")
+                            feed.finish(throwing: Moved()); return
+                        }
+                    }
+                    try? await Task.sleep(for: .milliseconds(40))
                 }
             }
             feed.onTermination = { _ in reader.cancel(); guardian.cancel() }
@@ -1205,7 +1427,14 @@ import Speech
     }
     /// Now and then a request sits in a queue for eight seconds. A second one
     /// is sent after a while, and whichever answers first counts.
-    private func first(_ request: URLRequest) async throws -> (URLSession.AsyncBytes, URLResponse) {
+    private final class LockedFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = false
+        func set() { lock.withLock { value = true } }
+        var isSet: Bool { lock.withLock { value } }
+    }
+
+    private func first(_ request: URLRequest, headersSeen: LockedFlag) async throws -> (URLSession.AsyncBytes, URLResponse) {
         let http = http
         #if DEBUG
         let meter = Meter { [weak self] note in Task { @MainActor in self?.timings.append(note) } }
@@ -1213,9 +1442,18 @@ import Speech
         let meter: Meter? = nil
         #endif
         return try await withThrowingTaskGroup(of: (URLSession.AsyncBytes, URLResponse).self) { group in
-            group.addTask { try await http.bytes(for: request, delegate: meter) }
             group.addTask {
-                try await Task.sleep(for: .seconds(6))
+                let result = try await http.bytes(for: request, delegate: meter)
+                headersSeen.set()
+                return result
+            }
+            group.addTask {
+                // Only hedge once at 8 s, and only when HTTP headers still have not arrived.
+                try await Task.sleep(for: .seconds(8))
+                guard !headersSeen.isSet else {
+                    try await Task.sleep(for: .seconds(3600))
+                    throw CancellationError()
+                }
                 return try await http.bytes(for: request, delegate: meter)
             }
             defer { group.cancelAll() }
@@ -1381,6 +1619,9 @@ final class RouterEars: @unchecked Sendable {
     /// A recognition task died. Switch mode once, then surface the
     /// error instead of silently looping with no transcript.
     private func fail(_ error: Error) {
+        let code = (error as NSError).code, domain = (error as NSError).domain
+        let onDeviceNow = lock.withLock { self.onDevice }
+        DevLog.add("ears task error domain=\(domain) code=\(code) onDevice=\(onDeviceNow ? 1 : 0)")
         let action = lock.withLock { () -> Int in
             if self.closed { return 0 }
             self.failures += 1

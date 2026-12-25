@@ -27,7 +27,7 @@ struct AdvancedPage: View {
             }
             if setup.changes > 0 {
                 Button(L.t("Reset settings", "重置设置")) {
-                    withAnimation { setup.tuning = .init(); setup.eager = true; setup.instant = true }
+                    withAnimation { setup.tuning = .init(); setup.eager = false; setup.instant = true }
                 }
                 .buttonStyle(FlightButton(.quiet)).accessibilityIdentifier("ai.reset")
             }

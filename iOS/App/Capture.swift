@@ -25,6 +25,8 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     private var current: CGImage?
     private var videoAt = 0.0
     private var audioAt = 0.0
+    private var everVideo = false
+    private var everAudio = false
     private var peak: Float = 0
     private var changed: (@Sendable () -> Void)?
     private var shown: ScreenPose?
@@ -69,6 +71,8 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     var latestFrame: CGImage? { lock.withLock { current } }
     var lastFrameAt: Double { lock.withLock { videoAt } }
     var lastAudioAt: Double { lock.withLock { audioAt } }
+    var hasVideo: Bool { lock.withLock { everVideo } }
+    var hasAudio: Bool { lock.withLock { everAudio } }
     var level: Float { lock.withLock { peak } }
     private var live: Bool { lock.withLock { sink != nil } }
     private var now: Double { ProcessInfo.processInfo.systemUptime }
@@ -113,6 +117,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                     let destination = lock.withLock { () -> ((Data) -> Void)? in
                         guard let sink else { return nil }
                         audioAt = now
+                        everAudio = true
                         // VoiceLight expects a log-normalized level; a raw
                         // linear peak (speech is ~0.05-0.2) leaves the orb still.
                         let norm = volume > 0.0001 ? Float(max(0, min(1, (20 * log10(Double(volume)) + 48) / 48))) : 0
@@ -242,6 +247,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
             guard sink != nil else { return nil }
             current = output
             videoAt = when
+            everVideo = true
             return changed
         }
         recorder?.frame(output, at: when)
@@ -259,6 +265,8 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     var latestFrame: CGImage? { media?.latestFrame }
     var lastFrameAt: TimeInterval { media?.lastFrameAt ?? 0 }
     var lastAudioAt: TimeInterval { media?.lastAudioAt ?? 0 }
+    var hasVideo: Bool { media?.hasVideo ?? false }
+    var hasAudio: Bool { media?.hasAudio ?? false }
     var level: Float { media?.level ?? 0 }
     func watch(_ change: @escaping @Sendable () -> Void) { media?.watch(change) }
     var size: CGSize {
@@ -310,7 +318,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
         } else if let media {
             // Called before terminate() (FlightLive reads the note first), so
             // read the live track flags instead of waiting for the snapshot.
-            parts.append("tracks frame=\(media.lastFrameAt > 0 ? 1:0) audio=\(media.lastAudioAt > 0 ? 1:0)")
+            parts.append("tracks frame=\(media.hasVideo ? 1:0) audio=\(media.hasAudio ? 1:0)")
         }
         if let streamError { parts.append(streamError) }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -521,7 +529,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
             lastFrame = media.note
             // Kept for the report: tells a missing microphone apart from a
             // missing picture when sharing fails before becoming ready.
-            trackNote = "tracks frame=\(media.lastFrameAt > 0 ? 1:0) audio=\(media.lastAudioAt > 0 ? 1:0)"
+            trackNote = "tracks frame=\(media.hasVideo ? 1:0) audio=\(media.hasAudio ? 1:0)"
         }
         if let recorder {
             let report = onRecording

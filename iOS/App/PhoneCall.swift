@@ -50,6 +50,14 @@ enum GestureReceipt: Equatable {
     var onTrouble: ((String) -> Void)? { get set }
     /// Voice stop/resume, so the in-app Pause button stays in sync.
     var onPauseChange: ((Bool) -> Void)? { get set }
+    /// Called once the current question is actually answered (voice, button, notification).
+    var onAskResolved: ((UUID) -> Void)? { get set }
+    /// True while SkyDive's own question is being read aloud.
+    var questionPlaying: (() -> Bool)? { get set }
+    /// True when SkyDive itself is in the foreground during a live call.
+    var needsReturnHome: (() -> Bool)? { get set }
+    /// True when a task from the owner is actively running.
+    var hasActiveWork: Bool { get }
     /// Stopped by a voice stop phrase. A typed task or Resume lifts it.
     var stoppedByVoice: Bool { get }
 
@@ -75,6 +83,10 @@ extension PhoneCall {
     var onPauseChange: ((Bool) -> Void)? { get { nil } set {} }
     var stoppedByVoice: Bool { false }
     var speechLevel: Float { 0 }
+    var onAskResolved: ((UUID) -> Void)? { get { nil } set {} }
+    var questionPlaying: (() -> Bool)? { get { nil } set {} }
+    var needsReturnHome: (() -> Bool)? { get { nil } set {} }
+    var hasActiveWork: Bool { false }
 }
 extension PhoneSession: PhoneCall {
     var voice: any VoiceInput { input }

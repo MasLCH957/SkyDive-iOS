@@ -31,6 +31,7 @@ import AVFAudio
     @Published private(set) var signedIn=false
     @Published private(set) var signingIn=false
     @Published private(set) var phase=SoloPhase.idle
+    var routeShared: Bool { tunnel?.shared ?? false }
     /// What went wrong, with its steps. The report has the same facts as text.
     @Published private(set) var fault:FlightFault?
     private(set) var report=""
@@ -66,6 +67,7 @@ import AVFAudio
     private let microphone=MicRoute()
     /// The app Skydive opened last, while it is still the one in front.
     private var lastApp:String?
+    private var lastGoBackAt=0.0, foregroundedAt=0.0, autoReturnedAt=0.0
     /// The process in front before the owner came here (upstream 761c0b7).
     private var outside:Int32=0
     private var link:FlightPath?
@@ -112,7 +114,7 @@ import AVFAudio
     private var knownPhase="idle"
     init(){
         signedIn=connected
-        desk.onChoice={ [weak self] id,yes in self?.choose(id,yes) }
+        desk.onChoice={ [weak self] id,yes in self?.choose(id,yes); self?.goBack() }
         desk.onReply={ [weak self] words in self?.reply(words) }
         voice.onSpoken={ [weak self] note in
             guard let self,self.spoken<12 else {return}
@@ -125,8 +127,7 @@ import AVFAudio
         }
     }
     func foreground(){
-        // The owner may be here to answer. The call goes on until they stop it.
-        if phase == .live {voice.prepare()}
+        if phase == .live {voice.prepare(); foregroundedAt=now}
         guard phase == .idle,!signingIn else {return}
         account.restoreIfNeeded();signedIn=connected
         if let fault,fault.awaitsReturn,!(fault == .panelOpen && tries>2) {again(fault)}
@@ -172,11 +173,12 @@ import AVFAudio
     }
     /// Back to where Skydive was working, once the owner has answered here.
     private func goBack(){
-        guard phase == .live,app.applicationState == .active,let driver else {return}
+        guard phase == .live,app.applicationState == .active,let driver,now-lastGoBackAt > 2.5 else {return}
+        lastGoBackAt=now
         let place=lastApp,pid=outside
         Task {
             if let place {_=await driver.issue(.open("App"),app:place,before:now+3)}
-            else if BringBack.enabled(),pid>0 {await driver.bringBack(pid)}
+            else if pid>0 {await driver.bringBack(pid)}
             else {_=await driver.issue(.home,before:now+3)}
         }
     }
@@ -657,6 +659,15 @@ import AVFAudio
             self.ask=nil
             self.desk.withdraw()
         }
+        service.questionPlaying={ [weak self] in self?.voice.talking ?? false }
+        service.needsReturnHome={ [weak self] in guard let self else { return false }; return self.phase == .live && self.app.applicationState == .active }
+        service.onAskResolved={ [weak self] _ in
+            guard let self,self.phase == .live else {return}
+            self.ask=nil
+            self.desk.withdraw()
+            self.voice.stop()
+            self.goBack()
+        }
         service.onPauseChange={ [weak self] stopped in
             guard let self,self.ticket==id else {return}
             self.pausedCall=stopped
@@ -729,7 +740,7 @@ import AVFAudio
                capture.latestFrame != nil,now-capture.lastAudioAt<1.6 {
                 try check(id)
                 recovery.restored();recoveryCount=0
-                pid=top;outside=top;revision=1;changed=departed;lastContext=now;started=now;lineUp=now;askedAt=now;renewedAt=now
+                pid=top;outside=top;revision=1;changed=departed;lastContext=now;started=now;lineUp=now;askedAt=now;renewedAt=now;foregroundedAt=now
                 phase = .live;status=""
                 session.changeView(revision,after:departed)
                 session.arm()
@@ -854,6 +865,15 @@ import AVFAudio
             return
         }
         activeSeconds=Int(now-started)
+        // Owner came back to SkyDive while a task is running: give them a few
+        // seconds to look, then return to the app so work does not stall.
+        if app.applicationState == .active, ask == nil, !pausedCall, session?.stoppedByVoice != true,
+           session?.hasActiveWork == true, now-foregroundedAt > 4, now-autoReturnedAt > 12,
+           !hasFocusedTextInput() {
+            foregroundedAt=now; autoReturnedAt=now
+            DevLog.add("auto returning to previous app while task runs")
+            goBack()
+        }
         if forgotten() {finish(nil,code:"quiet");return}
         if let capture,now-capture.lastAudioAt>MicWatch.limit+2 {finish(.noMedia,code:"audio-stopped");return}
         if now-lineUp>8 && app.applicationState != .active && (frames==0 || session?.voice.deliveredFrames==0) {
@@ -862,8 +882,16 @@ import AVFAudio
         if now-lastAudit>3 {audit("live");lastAudit=now}
     }
 
+    private func hasFocusedTextInput() ->Bool {
+        func find(_ view:UIView)->Bool {
+            if view.isFirstResponder && (view is UITextField || view is UITextView) {return true}
+            return view.subviews.contains(where: find)
+        }
+        return app.windows.contains(where: find)
+    }
     private func deliver(_ command:Gesture,id:UUID) async throws ->GestureReceipt {
         guard ticket==id,!pausedCall else {return .notSent}
+        if app.applicationState == .active, phase == .live, !hasFocusedTextInput() { goBack() }
         // An app too busy to say it is in front holds up the taps. Leaving it is
         // safe wherever the phone is, and often the only way on.
         func open()->Bool {command.navigation ? mediaReady(id):ready(id)}

@@ -26,7 +26,7 @@ enum PhoneMove: Equatable {
     case refused(String)
 
     /// `size` is what the model counts in: thousandths, or the picture's pixels.
-    static func read(_ name: String, _ arguments: String, size: (Double, Double) = (1000, 1000)) -> Self {
+    static func read(_ name: String, _ arguments: String, size: (Double, Double) = (1000, 1000), allowThen: Bool = false) -> Self {
         guard let body = (try? JSONSerialization.jsonObject(with: Data(arguments.utf8))) as? [String: Any] else {
             return .refused("The arguments weren't valid.")
         }
@@ -39,7 +39,7 @@ enum PhoneMove: Equatable {
         switch name {
         case "tap":
             guard let x = part("x"), let y = part("y") else { return .refused("x and y must be on the picture.") }
-            guard let more = body["then"] as? [[String: Any]], !more.isEmpty else { return .tap(x, y) }
+            guard allowThen, let more = body["then"] as? [[String: Any]], !more.isEmpty else { return .tap(x, y) }
             let rest = more.prefix(40).map { next -> CGPoint? in
                 guard let u = (next["x"] as? NSNumber)?.doubleValue, let v = (next["y"] as? NSNumber)?.doubleValue,
                       (0...size.0).contains(u), (0...size.1).contains(v) else { return nil }

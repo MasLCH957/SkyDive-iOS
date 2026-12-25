@@ -253,7 +253,7 @@ final class TestRun:@unchecked Sendable {
                 // external tunnel before claiming the local VPN is off.
                 var external=externalRoute || connector.route.shared
                 if !external {external=await LoopbackProbe.returns()}
-                title=result;info=detail+(routeStarted && !external ? L.t(" Local VPN off.", " 本地 VPN 已关闭。"):"")
+                title=result;info=detail+(routeStarted && !external ? L.t(" SkyDive local tunnel off.", " SkyDive 本地隧道未启用。"):"")
             }
             path.close()
             busy=false;task=nil
