@@ -39,7 +39,7 @@ struct TypingLayout: Decodable, Identifiable, Sendable {
         if id == Self.screen.id {
             return "To type, tap the keys and suggestions of the keyboard on screen. If none shows, ask the owner to open it."
         }
-        return (id == Self.defaultID ? "" : "Text is typed on a \(name) keyboard. ") + "Chinese characters cannot be typed directly: type their pinyin letters with type_text, then tap the exact word once in the candidate row above the keyboard and check the field. Never tap the predictive suggestion bar before typing, and never tap it repeatedly. If no candidates appear, tap the text field, make sure the Chinese keyboard is showing, and type the pinyin again."
+        return (id == Self.defaultID ? "" : "Text is typed on a \(name) keyboard. ") + "Chinese characters cannot be typed directly: type their pinyin letters with type_text, then read the candidate row above the keyboard and tap only the candidate with the exact characters asked for, then check the field. Homophones such as 宏 and 鸿 look alike: never tap a different name. If the exact word is not in the row, swipe the candidate row or erase and type the pinyin again. Never tap the predictive suggestion bar before typing, and never tap it repeatedly. If no candidates appear, tap the text field, make sure the Chinese keyboard is showing, and type the pinyin again."
     }
     /// Why a text wasn't typed. Nothing is typed unless all of it can be.
     func refusal(_ text: String) -> String {
