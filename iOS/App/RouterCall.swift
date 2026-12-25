@@ -1077,15 +1077,17 @@ import Speech
 
         // Expected name windows from the instruction (verb-led names) plus
         // contact-like target labels; full-utterance windows only for 3-4 chars.
-        let expectedFromWords = nameCandidates(words, target: target)
+        let fromInstruction = nameCandidates(words, target: "")
+        let fromTarget = targetLabelHasPersonContext(target) ? nameCandidates("", target: target) : []
         for hit in hits {
             for len in [3, 2, 4] {
                 for shownWin in hanWindows(hit.text, length: len) {
                     guard !shownWin.allSatisfy({ $0 == shownWin.first! }) else { continue }
                     let dial = sound(shownWin)
                     guard dial.count >= 4 else { continue }
-                    let expected = expectedFromWords.filter { Array($0).count == len }
-                    let pool = expected.isEmpty ? hanWindows(words, length: len).filter { _ in len >= 3 } : expected
+                    let primary = fromInstruction.filter { Array($0).count == len }
+                    let fallback = fromTarget.filter { Array($0).count == len }
+                    let pool = !primary.isEmpty ? primary : (!fallback.isEmpty ? fallback : hanWindows(words, length: len).filter { _ in len >= 3 })
                     if let asked = pool.first(where: { $0 != shownWin && sound($0) == dial }),
                        !confirmedNames.contains("\(shownWin)|\(asked)") {
                         return (shownWin, asked)
@@ -1109,6 +1111,10 @@ import Speech
             }
         }
         return nil
+    }
+
+    private func targetLabelHasPersonContext(_ target: String) -> Bool {
+        ["联系人", "聊天", "会话", "好友", "候选", "联系人", "名字"].contains { target.contains($0) }
     }
 
     private func nameCandidates(_ text: String, target: String) -> [String] {
