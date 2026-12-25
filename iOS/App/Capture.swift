@@ -15,6 +15,10 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     let videoQueue = DispatchQueue(label: "dive.display", qos: .userInitiated)
     let audioQueue = DispatchQueue(label: "dive.voice", qos: .userInteractive)
     private let audio = CaptureAudio()
+    private var tape: SessionRecorder?
+    private var recorder: SessionRecorder? { lock.withLock { tape } }
+    /// Start or stop recording mid-session, following the owner's switch.
+    func setRecorder(_ next: SessionRecorder?) { lock.withLock { tape = next } }
     private let fail: (String?, String?) -> Void
     private let lock = NSLock()
     private var sink: ((Data) -> Void)?
@@ -44,8 +48,9 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     private let renderer = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false])
     private let space = CGColorSpace(name: CGColorSpace.sRGB)!
 
-    init(pose: ScreenPose?, pcm: @escaping (Data) -> Void, fail: @escaping (String?, String?) -> Void) {
+    init(pose: ScreenPose?, recorder: SessionRecorder? = nil, pcm: @escaping (Data) -> Void, fail: @escaping (String?, String?) -> Void) {
         shown = pose
+        self.tape = recorder
         sink = pcm
         self.fail = fail
         super.init()
@@ -95,7 +100,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     func stream(_ stream: SCStream, didStopWithError error: Error) {
         let diagnostic = Self.streamDiagnostic(error as NSError, domain: SCStreamErrorDomain,
                                                userStopped: SCStreamError.userStopped.rawValue)
-        finish(diagnostic == nil ? nil : "Screen sharing ended. Start again when you're ready.",
+        finish(diagnostic == nil ? nil : L.t("Screen sharing ended. Start again when you're ready.", "屏幕共享已结束。准备好后再重新开始。"),
                diagnostic: diagnostic)
     }
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
@@ -115,9 +120,10 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                         return sink
                     }
                     destination?(data)
+                    recorder?.audio(data, at: now)
                 }
             } catch {
-                finish("The microphone format changed. Check the input and try again.")
+                finish(L.t("The microphone format changed. Check the input and try again.", "麦克风格式已变化，请检查输入后重试。"))
             }
         case .screen:
             receiveFrame(sample)
@@ -150,7 +156,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
         } else {
             guard CVPixelBufferGetHeight(pixels) > CVPixelBufferGetWidth(pixels),
                   orientation == nil || orientation == CGImagePropertyOrientation.up.rawValue else {
-                finish("Turn your iPhone upright, then start again.")
+                finish(L.t("Turn your iPhone upright, then start again.", "把 iPhone 竖直，再重新开始。"))
                 return
             }
         }
@@ -229,7 +235,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
         }
         guard let output = renderer.createCGImage(scaled, from: scaled.extent.integral,
                                                    format: .RGBA8, colorSpace: space) else {
-            finish("Couldn’t read the screen. Stop sharing and try again.")
+            finish(L.t("Couldn’t read the screen. Stop sharing and try again.", "无法读取屏幕。停止共享后重试。"))
             return
         }
         let change = lock.withLock { () -> (@Sendable () -> Void)? in
@@ -238,6 +244,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
             videoAt = when
             return changed
         }
+        recorder?.frame(output, at: when)
         change?()
     }
 }
@@ -247,6 +254,8 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
 @MainActor final class PhoneCapture: NSObject, SCContentSharingPickerObserver {
     var onReady: (() -> Void)?
     var onEnd: ((String?) -> Void)?
+    /// One line about the saved recording, when recording was on.
+    var onRecording: ((String) -> Void)?
     var latestFrame: CGImage? { media?.latestFrame }
     var lastFrameAt: TimeInterval { media?.lastFrameAt ?? 0 }
     var lastAudioAt: TimeInterval { media?.lastAudioAt ?? 0 }
@@ -263,7 +272,11 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     private let picker = SCContentSharingPicker.shared
     private var observing = false
     private var media: PhoneMedia?
+    private var recorder: SessionRecorder?
     private var capture: SCStream?
+    /// When `stream.startCapture()` returned. Watchdog budgets for missing
+    /// audio start here, not before a system start that can take seconds.
+    private var captureStartedAt: Double?
     private var notices = [NSObjectProtocol]()
     private var watchdog: Task<Void, Never>?
     private var cleanup: Task<Void, Never>?
@@ -284,28 +297,42 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     private var content: String?
     private var lastFrame: String?
     private var streamError: String?
+    /// Whether each track ever produced a sample before capture ended.
+    private var trackNote = ""
     var note: String? {
-        guard let content else { return streamError }
-        let picture = content + ((media?.note ?? lastFrame).map { " · frame " + $0 } ?? "")
-        return picture + (streamError.map { " · " + $0 } ?? "")
+        var parts = [String]()
+        if let content {
+            parts.append(content)
+            if let frame = media?.note ?? lastFrame { parts.append("frame " + frame) }
+        }
+        if !trackNote.isEmpty {
+            parts.append(trackNote)
+        } else if let media {
+            // Called before terminate() (FlightLive reads the note first), so
+            // read the live track flags instead of waiting for the snapshot.
+            parts.append("tracks frame=\(media.lastFrameAt > 0 ? 1:0) audio=\(media.lastAudioAt > 0 ? 1:0)")
+        }
+        if let streamError { parts.append(streamError) }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     func present() {
         guard stage == .idle else { return }
+        DevLog.add("capture: present")
         stage = .permission
         Task { @MainActor [weak self] in
             let granted = await AVAudioApplication.requestRecordPermission()
             guard let self, stage == .permission else { return }
             guard granted else {
-                let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Mobile Dive"
-                end("Allow Microphone in Settings → Apps → \(name).")
+                let name = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "SkyDive"
+                end(L.t("Allow Microphone in Settings → Apps → \(name).", "在设置 → App → \(name) 中允许麦克风。"))
                 return
             }
             guard UIApplication.shared.applicationState != .background else {
-                end("Return to the app to start sharing.")
+                end(L.t("Return to the app to start sharing.", "回到应用开始共享。"))
                 return
             }
-            guard picker.isAvailable else { end("End any other screen sharing session and try again."); return }
+            guard picker.isAvailable else { end(L.t("End any other screen sharing session and try again.", "结束其他屏幕共享会话后重试。")); return }
             stage = .picker
             picker.add(self)
             observing = true
@@ -319,19 +346,23 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
 
     nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker, didCancelFor stream: SCStream?) {
         Task { @MainActor [weak self] in
-            if self?.stage == .picker { self?.end(nil) }
+            if self?.stage == .picker { DevLog.add("capture: picker cancelled"); self?.end(nil) }
         }
     }
     nonisolated func contentSharingPickerStartDidFailWithError(_ error: Error) {
-        Task { @MainActor [weak self] in self?.end("Couldn’t open screen sharing. Please try again.") }
+        Task { @MainActor [weak self] in
+            DevLog.add("capture: picker failed \((error as NSError).domain) \((error as NSError).code)")
+            self?.end(L.t("Couldn’t open screen sharing. Please try again.", "无法打开屏幕共享，请重试。"))
+        }
     }
     nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker, didUpdateWith filter: SCContentFilter,
                                           for stream: SCStream?) {
         Task { @MainActor [weak self] in
             guard let self, observing, stage != .ended else { return }
-            guard filter.style == .display else { end("Choose Share Entire Screen to control other apps."); return }
-            guard filter.isMicrophoneEnabled else { end("Turn on Microphone in the sharing panel and try again."); return }
+            guard filter.style == .display else { DevLog.add("capture: rejected not-whole-display"); end(L.t("Choose Share Entire Screen to control other apps.", "选择共享整个屏幕，才能控制其他应用。")); return }
+            guard filter.isMicrophoneEnabled else { DevLog.add("capture: rejected microphone-off"); end(L.t("Turn on Microphone in the sharing panel and try again.", "在共享面板中打开麦克风后重试。")); return }
             guard stage == .picker else { return }
+            DevLog.add("capture: filter accepted")
             stage = .starting
             await start(filter)
         }
@@ -349,19 +380,23 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
             let config = SCStreamConfiguration()
             config.capturesAudio = false
             let points = filter.contentRect.size
-            if pose?.folds == true || points.width >= points.height {
+            // Set for every orientation: the report needs the shared size on
+            // portrait phones too, not only for folds and landscape.
+            if points.width > 0, points.height > 0 {
                 content = "\(Int(points.width.rounded()))x\(Int(points.height.rounded())) at \(filter.pointPixelScale)x"
             }
             if pose?.folds == true {
                 // Which screen this describes isn't certain, and the other one
                 // may light up later. Take whole frames and find it in them.
             } else if points.width > 0, points.height > 0 {
-                guard points.height > points.width else { end("Turn your iPhone upright and try again."); return }
+                guard points.height > points.width else { end(L.t("Turn your iPhone upright and try again.", "把 iPhone 竖直后重试。")); return }
                 let scale = min(max(1, CGFloat(filter.pointPixelScale)), 1536 / points.height)
                 config.width = max(2, Int((points.width * scale / 2).rounded()) * 2)
                 config.height = max(2, Int((points.height * scale / 2).rounded()) * 2)
             }
-            let output = PhoneMedia(pose: pose, pcm: pcm) { [weak self] message, diagnostic in
+            let tape = RecordChoice.enabled ? SessionRecorder() : nil
+            recorder = tape
+            let output = PhoneMedia(pose: pose, recorder: tape, pcm: pcm) { [weak self] message, diagnostic in
                 Task { @MainActor in
                     guard let self, self.stage != .ended else { return }
                     self.streamError = diagnostic
@@ -373,7 +408,8 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
             capture = stream
             try stream.addStreamOutput(output, type: .microphone, sampleHandlerQueue: output.audioQueue)
             try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: output.videoQueue)
-            let start = ProcessInfo.processInfo.systemUptime
+            let requested = ProcessInfo.processInfo.systemUptime
+            captureStartedAt = nil
             watchdog = Task { @MainActor [weak self] in
                 var unavailableSince: TimeInterval?
                 var microphone = MicWatch()
@@ -392,36 +428,60 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
                     }
                     // Folding switches one screen off and the other on.
                     let gap: TimeInterval = pose?.folds == true ? 6 : 2
-                    if (stage == .starting && now - start > 12) || now - (unavailableSince ?? now) > gap {
-                        end("Screen sharing paused. Return to the app and try again.")
+                    // Before capture starts, 20 s bounds a hung startCapture()
+                    // (real starts were measured at 9.3-9.5 s); after it starts,
+                    // the ready window runs from that moment, so a slow system
+                    // start cannot eat the waiting time.
+                    let anchor = max(requested, captureStartedAt ?? requested)
+                    if stage == .starting && now - anchor > 20 {
+                        end(L.t("Couldn’t start sharing. Check your microphone and try again.", "无法开始共享。检查麦克风后重试。"))
+                        return
+                    }
+                    if now - (unavailableSince ?? now) > gap {
+                        end(L.t("Screen sharing paused. Return to the app and try again.", "屏幕共享已暂停。回到应用后重试。"))
                         return
                     }
                     if stage == .live {
+                        // The record switch works mid-session too: turning
+                        // it on starts a recording now, off saves it now.
+                        if RecordChoice.enabled, recorder == nil {
+                            let tape = SessionRecorder()
+                            recorder = tape
+                            media?.setRecorder(tape)
+                        } else if !RecordChoice.enabled, let tape = recorder {
+                            recorder = nil
+                            media?.setRecorder(nil)
+                            let report = onRecording
+                            tape.finish { line in Task { @MainActor in report?(line) } }
+                        }
                         switch microphone.step(at: now, lastAudio: lastAudioAt) {
                         case .fine: break
                         case .reclaim: Self.reclaim()
                         case .lost:
-                            end("Another app kept the microphone, so the call ended. Start again when it’s free.")
+                            end(L.t("Another app kept the microphone, so the call ended. Start again when it’s free.", "另一个应用占用了麦克风，通话已结束。等它空闲后再重新开始。"))
                             return
                         }
-                    } else if now - max(start, lastAudioAt) > 6 {
-                        end("No microphone audio. Close other screen viewers and try again.")
+                    } else if let began = captureStartedAt, now - max(began, lastAudioAt) > 6 {
+                        end(L.t("No microphone audio. Close other screen viewers and try again.", "没有麦克风声音。关闭其他屏幕查看应用后重试。"))
                         return
                     }
                 }
             }
             try await stream.startCapture()
             guard stage == .starting else { try? await stream.stopCapture(); return }
+            captureStartedAt = ProcessInfo.processInfo.systemUptime
+            DevLog.add("capture: stream started")
             while stage == .starting {
                 if latestFrame != nil && lastAudioAt > 0 {
                     stage = .live
+                    DevLog.add("capture: ready frame=1 audio=1")
                     onReady?()
                     return
                 }
                 try await Task.sleep(for: .milliseconds(40))
             }
         } catch {
-            if stage != .ended { end("Couldn’t start sharing. Check your microphone and try again.") }
+            if stage != .ended { end(L.t("Couldn’t start sharing. Check your microphone and try again.", "无法开始共享。检查麦克风后重试。")) }
         }
     }
 
@@ -439,12 +499,14 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
         })
         notices.append(center.addObserver(forName: UIApplication.protectedDataWillBecomeUnavailableNotification,
                                            object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.end("Your iPhone locked, so the call ended. Start again when you’re ready.") }
+            Task { @MainActor in self?.end(L.t("Your iPhone locked, so the call ended. Start again when you’re ready.", "你的 iPhone 锁定了，通话已结束。准备好后再重新开始。")) }
         })
     }
 
     private func end(_ reason: String?) {
         guard stage != .ended else { return }
+        let tracks = media.map { " frame=\($0.lastFrameAt > 0 ? 1:0) audio=\($0.lastAudioAt > 0 ? 1:0)" } ?? ""
+        DevLog.add("capture: end reason=\(reason ?? "none")\(tracks)")
         let notify = onEnd
         terminate()
         notify?(reason)
@@ -455,9 +517,20 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
         stage = .ended
         onEnd = nil
         onReady = nil
-        lastFrame = media?.note
+        if let media {
+            lastFrame = media.note
+            // Kept for the report: tells a missing microphone apart from a
+            // missing picture when sharing fails before becoming ready.
+            trackNote = "tracks frame=\(media.lastFrameAt > 0 ? 1:0) audio=\(media.lastAudioAt > 0 ? 1:0)"
+        }
+        if let recorder {
+            let report = onRecording
+            recorder.finish { line in Task { @MainActor in report?(line) } }
+            self.recorder = nil
+        }
         media?.invalidate()
         media = nil
+        captureStartedAt = nil
         watchdog?.cancel()
         watchdog = nil
         for notice in notices { NotificationCenter.default.removeObserver(notice) }
@@ -487,6 +560,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
 @MainActor final class PhoneCapture: NSObject {
     var onReady: (() -> Void)?
     var onEnd: ((String?) -> Void)?
+    var onRecording: ((String) -> Void)?
     let latestFrame: CGImage? = nil
     let lastFrameAt: TimeInterval = 0
     let lastAudioAt: TimeInterval = 0
@@ -497,7 +571,7 @@ private final class PhoneMedia: NSObject, SCStreamOutput, SCStreamDelegate, @unc
     init(pose: ScreenPose? = nil, pcm: @escaping (Data) -> Void) { super.init() }
     func follow(_ pose: ScreenPose) {}
     func watch(_ change: @escaping @Sendable () -> Void) {}
-    func present() { onEnd?("Use a physical iPhone to share the screen and microphone.") }
+    func present() { onEnd?(L.t("Use a physical iPhone to share the screen and microphone.", "请使用真机 iPhone 共享屏幕和麦克风。")) }
     func stop() async { onReady = nil; onEnd = nil }
 }
 #endif

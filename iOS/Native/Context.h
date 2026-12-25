@@ -29,6 +29,12 @@ FlightNames *flight_names_new(void);
 void flight_names_free(FlightNames *);
 bool flight_names_load(FlightNames *, RRDevice *);
 char *flight_resolve_application(FlightNames *, RRDevice *, const char *name);
+// Bring the app a process belongs to back to the front, or the Home Screen if
+// that is what it was. Its identity stays here. Null, and no input, when it
+// can't tell. Caller frees the answer with rr_string_free. No Swift caller
+// yet in this fork (default-off gate: BringBack in App/CallControl.swift);
+// Tools/prepare.sh copies this header over App/Context.h at build time.
+char *flight_bring_back(FlightNames *, RRDevice *, int32_t pid);
 #ifdef __cplusplus
 }
 #endif

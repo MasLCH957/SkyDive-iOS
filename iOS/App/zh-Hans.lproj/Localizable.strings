@@ -1,0 +1,4 @@
+/* App Intent 标题/描述（StartAction.swift）。Siri 短语在
+   AppShortcuts.strings，不在这里。 */
+"Start a Call" = "开始通话";
+"Opens SkyDive and starts a call. During a call, it ends the call." = "打开 SkyDive 并开始通话。通话中再次触发将结束通话。";

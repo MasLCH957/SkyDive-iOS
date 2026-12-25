@@ -62,7 +62,7 @@ enum SessionStep: Equatable { case failed, success, review }
             do { try await Task.sleep(for: retryDelay) } catch { return }
             guard let self, !Task.isCancelled else {return}
             self.reportedOutage = true
-            self.issue("Controls are still offline. Check your connection or stop sharing.")
+            self.issue(L.t("Controls are still offline. Check your connection or stop sharing.", "控制仍离线。检查网络连接，或停止共享。"))
         }
     }
     func issue(_ text: String) {
@@ -104,13 +104,13 @@ extension SessionNotices {
             case .answer(let value):
                 key = "answer"
                 let question = value.hasSuffix("?") || value.hasSuffix("？")
-                content.title = question ? "\(Brain.chosen.name) asks" : Brain.chosen.name
+                content.title = question ? L.t("\(Brain.chosen.name) asks", "\(Brain.chosen.name) 在问你") : Brain.chosen.name
                 content.body = value
                 content.categoryIdentifier = NoticeDesk.reply
                 if question { desk.asked() }
             case .issue(let message):
                 key = "issue"
-                content.title = "Mobile Dive"
+                content.title = "SkyDive"
                 content.body = message
             }
             content.threadIdentifier = "mobile-dive-live"
@@ -135,13 +135,13 @@ extension SessionNotices {
     override init() {
         super.init()
         center.delegate = self
-        let answer = UNTextInputNotificationAction(identifier: "reply", title: "Reply", options: [.authenticationRequired],
-            textInputButtonTitle: "Send", textInputPlaceholder: "Your answer")
+        let answer = UNTextInputNotificationAction(identifier: "reply", title: L.t("Reply", "回复"), options: [.authenticationRequired],
+            textInputButtonTitle: L.t("Send", "发送"), textInputPlaceholder: L.t("Your answer", "你的回答"))
         center.setNotificationCategories([
             UNNotificationCategory(identifier: Self.reply, actions: [answer], intentIdentifiers: []),
             UNNotificationCategory(identifier: Self.consent, actions: [
-                UNNotificationAction(identifier: "allow", title: "Allow", options: [.authenticationRequired]),
-                UNNotificationAction(identifier: "deny", title: "Don’t Allow", options: [.destructive]),
+                UNNotificationAction(identifier: "allow", title: L.t("Allow", "允许"), options: [.authenticationRequired]),
+                UNNotificationAction(identifier: "deny", title: L.t("Don’t Allow", "不允许"), options: [.destructive]),
             ], intentIdentifiers: []),
         ])
     }
@@ -153,7 +153,7 @@ extension SessionNotices {
     func show(_ ask: OwnerAsk) async -> Bool {
         guard await visible() else { return false }
         let content = UNMutableNotificationContent()
-        content.title = "Allow this step?"
+        content.title = L.t("Allow this step?", "允许这一步吗？")
         content.body = ask.text
         content.categoryIdentifier = Self.consent
         content.threadIdentifier = "mobile-dive-live"

@@ -5,7 +5,7 @@ import Observation
 /// It starts whichever AI its owner picked. Saved shortcuts keep the type's name.
 struct StartSkydive: AppIntent {
     static let title: LocalizedStringResource = "Start a Call"
-    static let description = IntentDescription("Opens Mobile Dive and starts a call. During a call, it ends the call.")
+    static let description = IntentDescription("Opens SkyDive and starts a call. During a call, it ends the call.")
     /// The app has to be in front, because its owner approves sharing there.
     static var supportedModes: IntentModes { .foreground }
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication
@@ -18,6 +18,13 @@ struct StartSkydive: AppIntent {
 
 struct DiveShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        // Phrases are localized in en.lproj / zh-Hans.lproj
+        // AppShortcuts.strings, keyed by these English literals with
+        // \(.applicationName) spelled ${applicationName}; every
+        // translation must keep that placeholder (it resolves to the
+        // display name, SkyDive). Title/description live in
+        // Localizable.strings in the same folders. Changing a phrase
+        // here means changing its key in both .strings files.
         AppShortcut(
             intent: StartSkydive(),
             phrases: ["Start \(.applicationName)", "Start a call with \(.applicationName)", "Talk to \(.applicationName)"],

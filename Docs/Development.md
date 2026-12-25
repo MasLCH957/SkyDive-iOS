@@ -38,14 +38,17 @@ Upload only with authorization. Check processing and the account holder’s expo
 
 ## Free sideload build path (fork)
 
-The `free-sideload` branch builds without a paid Apple Developer team: a free macOS CI runner produces an unsigned IPA, and sideloading signs it with a free Apple ID (7-day signature). No tunnel extension is included; the local control channel is LocalDevVPN, and the brain is the DeepSeek API called directly with the user's own key. Speech recognition is iOS native.
+## Free sideload build path
+
+SkyDive `main` builds without a paid Apple Developer team: a free macOS CI runner produces an unsigned IPA, and sideloading signs it with a free Apple ID (7-day signature). No tunnel extension is included; the local control channel is LocalDevVPN, the brain is any OpenAI-compatible API called directly with the user's own key, and speech recognition is iOS native.
 
 Verified path:
 
-- Codemagic free tier (250 minutes/month at the time of writing; no card attached for this fork) built `free-sideload` successfully: build 2 on 2026-12-24 ~00:10 (Asia/Shanghai, commit `4c9b59c`) and build 5 through commit `c9b1d79`. Artifact `mobile-dive-unsigned.ipa`, version 1.0 (27), Bundle ID `io.github.pallavag.skydive.live`, minimum iOS 27.0, no PlugIns. Exact sizes and SHA256 values are recorded in [STATE.md](../STATE.md).
-- GitHub Actions was tried first: the `xcode-27` runner pool never allocated a machine for this fork, and scheduled workflows do not fire in the fork. Treat GitHub Actions as unreliable for this branch until a successful run is recorded in STATE.md. The workflow files also cannot be pushed through every tool — check before assuming a workflow change landed.
-- The Metal Toolchain must be installed on the runner before building (`VoiceGlowShaders.metal`, `Orb.metal`); missing it fails the build with exit 65. `codemagic.yaml` in the branch root handles this.
+- Codemagic free tier (250 minutes/month at the time of writing; no card attached) is the working builder. Pre-merge free-sideload builds 2 and 5 succeeded on 2026-12-24; exact artifact sizes and SHA256 values are recorded in [STATE.md](../STATE.md). Record each new `main` build number, commit and result there — a successful CI build alone does not verify on-device behavior.
+- GitHub Actions was tried first: the `xcode-27` runner pool never allocated a machine in the recorded attempts, and scheduled workflows do not fire. Treat GitHub Actions as unreliable until a successful run is recorded in STATE.md.
+- The Metal Toolchain must be installed on the runner before building (`VoiceGlowShaders.metal`, `Orb.metal`); missing it fails the build with exit 65. `codemagic.yaml` in the repository root handles this.
+- Swift type-checker timeouts have failed builds before (orb expressions, builds 15/16): break up large expressions and annotate numeric types instead of raising timeouts blindly.
 - WSL cannot build this iOS app. Xcode is macOS-only, so use a Mac or a macOS CI runner.
 - Sideloading replaces the TestFlight build with the same Bundle ID and requires pairing again. Free Apple ID signatures expire after 7 days; re-signing is maintenance, not a regression.
 
-After installing a new sideloaded build, record the result in [STATE.md](../STATE.md): build number, install method, pairing result, LocalDevVPN connection, Pair / Check result, permissions granted, and the exact voice task tested, including failures. A successful CI build alone does not verify on-device behavior, and one build's test does not generalize to later builds.
+After installing a new sideloaded build, record the result in [STATE.md](../STATE.md): build number, install method, pairing result, LocalDevVPN connection, Pair / Check result, permissions granted, and the exact voice task tested, including failures. One build's test does not generalize to later builds.

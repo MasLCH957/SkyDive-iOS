@@ -8,6 +8,17 @@ protocol VoiceInput: AnyObject {
 }
 extension SoloAudio: VoiceInput {}
 
+/// What came of handing one gesture to the phone.
+enum GestureReceipt: Equatable {
+    /// Handed over. Never send it again.
+    case sent
+    /// Definitely not sent (blocked, busy or the screen changed first). Safe to retry.
+    case notSent
+    /// Handed over but the receipt was lost; it may have taken effect.
+    /// Never retry automatically.
+    case uncertain
+}
+
 /// Whoever is on the other end of a call. FlightLive owns the phone and the
 /// sharing, and decides whether a step reaches the screen. A call only asks.
 @MainActor protocol PhoneCall: AnyObject {
@@ -20,12 +31,14 @@ extension SoloAudio: VoiceInput {}
     var errors: Int { get }
     /// When it last worked on something its owner asked for.
     var busyAt: Double { get }
+    /// How loud its own voice is right now, for the orb. Zero if it has none.
+    var speechLevel: Float { get }
 
     /// The screen and sound still arrive.
     var valid: (() -> Bool)? { get set }
     /// Taps can be sent right now. False while the controls are being repaired.
     var clear: (() -> Bool)? { get set }
-    var perform: ((Gesture) async throws -> Bool)? { get set }
+    var perform: ((Gesture) async throws -> GestureReceipt)? { get set }
     var onConnected: (() async throws -> Void)? { get set }
     var onAnswer: ((String) -> Void)? { get set }
     var onAsk: ((OwnerAsk) async -> Bool)? { get set }
@@ -35,6 +48,10 @@ extension SoloAudio: VoiceInput {}
     var onError: ((FlightFault?) -> Void)? { get set }
     var onHangup: (() -> Void)? { get set }
     var onTrouble: ((String) -> Void)? { get set }
+    /// Voice stop/resume, so the in-app Pause button stays in sync.
+    var onPauseChange: ((Bool) -> Void)? { get set }
+    /// Stopped by a voice stop phrase. A typed task or Resume lifts it.
+    var stoppedByVoice: Bool { get }
 
     /// Returns when the call is over. `earlier` is set when it is dialled again.
     func connect(account: GlideAccount, capture: PhoneCapture, earlier: String?) async throws
@@ -46,12 +63,18 @@ extension SoloAudio: VoiceInput {}
     func changeView(_ revision: UInt64, after time: Double)
     /// Steps planned before now no longer count.
     func fence()
+    /// Owner paused: stop listening and acting, keep the line and sharing.
+    func setPaused(_ paused: Bool)
     func say(_ text: String) -> Bool
     func answer(_ id: UUID, _ yes: Bool)
     func close()
 }
 extension PhoneCall {
     func resume(after previous: any PhoneCall) {}
+    func setPaused(_ paused: Bool) {}
+    var onPauseChange: ((Bool) -> Void)? { get { nil } set {} }
+    var stoppedByVoice: Bool { false }
+    var speechLevel: Float { 0 }
 }
 extension PhoneSession: PhoneCall {
     var voice: any VoiceInput { input }

@@ -1,0 +1,4 @@
+/* App Intent title/description (StartAction.swift). Phrases live in
+   AppShortcuts.strings, not here. */
+"Start a Call" = "Start a Call";
+"Opens SkyDive and starts a call. During a call, it ends the call." = "Opens SkyDive and starts a call. During a call, it ends the call.";

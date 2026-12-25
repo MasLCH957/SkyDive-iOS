@@ -43,7 +43,7 @@ import Foundation
         try host.check()
         finding.localNetworkDenied=hints.denied
         finding.developerMode=DeveloperMode.enabled()
-        path.fact("Route",route.shared ? "your VPN":"Mobile Dive Local")
+        path.fact("Route",route.shared ? "your VPN":"SkyDive Local")
         if route.displaced {path.fact("Other VPN","was connected")}
         path.fact("Developer Mode",finding.developerMode.map{$0 ? "on":"off"} ?? "not reported")
         path.fact("Pairing service",hints.denied ? "Local Network is off" :
@@ -57,7 +57,7 @@ import Foundation
             attempt=try await again(pairing,after:850)
             if attempt.opening.wrongDoor {attempt=try await again(pairing,after:1000)}
         } else if attempt.opening.wrongDoor {
-            host.say("Looking for iPhone controls…")
+            host.say(L.t("Looking for iPhone controls…", "正在查找 iPhone 控制服务…"))
             attempt=try await again(pairing,after:850)
         }
         if attempt.opening.wrongDoor {
@@ -67,7 +67,7 @@ import Foundation
         for delay in [1200,3000] where attempt.opening.stalled {
             // The phone was recognized, then went quiet. A new route clears a
             // stuck tunnel listener without touching the saved pairing.
-            host.say("Reconnecting to iPhone controls…")
+            host.say(L.t("Reconnecting to iPhone controls…", "正在重新连接 iPhone 控制服务…"))
             try await renew(attempt.port,after:delay)
             attempt=try await knock(attempt.port,pairing)
         }
@@ -112,7 +112,7 @@ import Foundation
     }
     private func search(_ pairing:Data) async throws -> FlightAttempt? {
         try alive()
-        host.say("Finding where iOS moved its controls…")
+        host.say(L.t("Finding where iOS moved its controls…", "正在查找 iOS 把控制服务移到了哪里…"))
         path.mark("search")
         await route.search(true)
         // Greet the silent ports once more too. The service itself can be slow

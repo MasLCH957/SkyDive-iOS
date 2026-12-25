@@ -2,7 +2,7 @@
 # Mirrors .github/workflows/free-build.yml. Unsigned IPA for free Apple ID sideloading.
 workflows:
   free-sideload:
-    name: Free sideload build
+    name: SkyDive Build
     max_build_duration: 60
     instance_type: mac_mini_m2
     environment:
@@ -31,6 +31,7 @@ workflows:
       - name: Build unsigned app
         script: |
           cd build/TestFlight/src
+          xcodebuild -resolvePackageDependencies -project MobileDive.xcodeproj -scheme MobileDive
           xcodebuild -project MobileDive.xcodeproj -scheme MobileDive \
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath "$CM_BUILD_DIR/build/DerivedData" \

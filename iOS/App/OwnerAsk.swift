@@ -22,7 +22,7 @@ struct OwnerAsk: Equatable, Identifiable, Sendable {
             }
         }
         let whole = parts.joined(separator: parts.first?.last.map { ".?!:".contains($0) } == true ? " " : ". ")
-        text = whole.isEmpty ? "Take the next step on this screen." : whole.count > 240 ? String(whole.prefix(239)) + "…" : whole
+        text = whole.isEmpty ? L.t("Take the next step on this screen.", "在这个屏幕上执行下一步。") : whole.count > 240 ? String(whole.prefix(239)) + "…" : whole
     }
 }
 

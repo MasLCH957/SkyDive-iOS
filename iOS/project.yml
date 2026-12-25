@@ -5,6 +5,12 @@ options:
 packages:
   DiveVoice:
     path: Voice
+  # sherpa-onnx (k2-fsa, Apache-2.0) for the optional SenseVoice offline
+  # ears. Pinned exactly; its Package.swift pins the iOS static
+  # xcframework by SHA-256 checksum and onnxruntime-libs 1.32.0.
+  SherpaOnnx:
+    url: https://github.com/k2-fsa/sherpa-onnx
+    exactVersion: 2.0.4
 settings:
   base:
     CODE_SIGN_STYLE: Automatic
@@ -14,10 +20,14 @@ settings:
     ENABLE_DEBUG_DYLIB: NO
     SUPPORTS_MACCATALYST: NO
     MARKETING_VERSION: '1.0'
-    CURRENT_PROJECT_VERSION: 27
+    CURRENT_PROJECT_VERSION: 36
     ENABLE_USER_SCRIPT_SANDBOXING: YES
     DEAD_CODE_STRIPPING: YES
 targets:
+  # SkyDiveControls (Control Center button + Live Activity) is intentionally
+  # NOT a target here: source-only in iOS/Controls/, because embedding it
+  # would break Tools/prepare.sh (which does not copy Controls/) and the
+  # free-sideload signing flow. See iOS/Controls/README.md to enable it.
   MobileDive:
     type: application
     platform: iOS
@@ -25,11 +35,15 @@ targets:
     settings:
       base:
         TARGETED_DEVICE_FAMILY: "1"
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.pallavag.skydive.live
+        PRODUCT_BUNDLE_IDENTIFIER: com.maslch.skydive
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) DIVE_FLIGHT"
         SWIFT_OBJC_BRIDGING_HEADER: App/Bridge.h
         LIBRARY_SEARCH_PATHS: "$(inherited) $(SRCROOT)"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Alternate icons the owner can pick in Settings. actool compiles
+        # these appiconsets into the bundle; the names below are the
+        # CFBundleAlternateIcons keys passed to setAlternateIconName.
+        ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES: "AppIconWave AppIconIridescent AppIconSky"
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
         # For the one script below, which removes a file from the app.
         ENABLE_USER_SCRIPT_SANDBOXING: NO
@@ -42,7 +56,16 @@ targets:
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: Mobile Dive
+        CFBundleDisplayName: SkyDive
+        # No manual CFBundleIcons here: actool generates it from
+        # ASSETCATALOG_COMPILER_APPICON_NAME /
+        # _ALTERNATE_APPICON_NAMES above, with alternate keys equal to
+        # the appiconset names (AppIconWave / AppIconIridescent /
+        # AppIconSky) and CFBundleIconName pointing into Assets.car.
+        # A hand-written CFBundleAlternateIcons entry whose
+        # CFBundleIconFiles names a loose PNG that actool never emits
+        # makes iOS accept the switch but show the placeholder grid
+        # icon on the Home Screen (seen on device 2026-12-24).
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         UIUserInterfaceStyle: Light
@@ -53,19 +76,23 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         NSLocalNetworkUsageDescription: Pair this iPhone for on-device control while you share your screen with Skydive.
-        NSCameraUsageDescription: "The WebRTC library supports camera video. Mobile Dive shares only your screen and microphone during a session and does not request camera access."
+        NSCameraUsageDescription: "The WebRTC library supports camera video. SkyDive shares only your screen and microphone during a session and does not request camera access."
         NSMicrophoneUsageDescription: Your voice is recognized by iOS and the shared screen goes to DeepSeek during your session.
-        NSSpeechRecognitionUsageDescription: Mobile Dive uses iOS speech recognition to hear your commands.
+        NSSpeechRecognitionUsageDescription: SkyDive uses iOS speech recognition to hear your commands.
+        NSPhotoLibraryAddUsageDescription: SkyDive saves session recordings to Photos when you turn on Record while sharing.
         UIBackgroundModes: [audio, screen-capture]
         NSBonjourServices: ["_remotepairing-pairable-host._tcp", "_remotepairing._tcp"]
         BGTaskSchedulerPermittedIdentifiers: ["$(PRODUCT_BUNDLE_IDENTIFIER).pairing.*"]
     dependencies:
       - package: DiveVoice
+      - package: SherpaOnnx
+        product: sherpa-onnx
       - sdk: SystemConfiguration.framework
       - sdk: Security.framework
       - sdk: NetworkExtension.framework
       - sdk: Speech.framework
       - sdk: AVFoundation.framework
+      - sdk: Photos.framework
       - framework: WebRTC.xcframework
         embed: true
         codeSign: true

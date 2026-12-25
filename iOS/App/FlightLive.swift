@@ -10,7 +10,24 @@ import AVFAudio
     private let desk = NoticeDesk()
     private lazy var notices = SessionNotices.local(desk) { [weak self] words in self?.speak(words) }
     private lazy var voice = SpokenReply(microphone)
-    private func speak(_ words:String){if phase == .live {voice.say(words)}}
+    /// A manual pause mutes replies; a voice stop still lets the stop
+    /// confirmation be read out, because the mic stays open for "继续".
+    private func speak(_ words:String){if phase == .live,!pausedCall || session?.stoppedByVoice == true {voice.say(words)}}
+    func togglePause(){
+        guard phase == .live else {return}
+        pausedCall.toggle()
+        session?.setPaused(pausedCall)
+        if pausedCall {
+            voice.stop()
+            ask=nil;desk.withdraw()
+            status=L.t("Paused. Sharing stays on; SkyDive is not listening or acting.", "已暂停。共享保持开启，SkyDive 不再聆听或操作。")
+            link?.mark("paused")
+        } else {
+            askedAt=now
+            status=""
+            link?.mark("resumed")
+        }
+    }
     @Published private(set) var signedIn=false
     @Published private(set) var signingIn=false
     @Published private(set) var phase=SoloPhase.idle
@@ -19,6 +36,8 @@ import AVFAudio
     private(set) var report=""
     @Published private(set) var status=""
     @Published private(set) var level:Float=0
+    /// Owner paused a live call: sharing and the line stay, nothing acts.
+    @Published private(set) var pausedCall=false
     @Published private(set) var lastAnswer:String?
     /// A step Skydive won't take without its owner.
     @Published private(set) var ask:OwnerAsk?
@@ -47,6 +66,8 @@ import AVFAudio
     private let microphone=MicRoute()
     /// The app Skydive opened last, while it is still the one in front.
     private var lastApp:String?
+    /// The process in front before the owner came here (upstream 761c0b7).
+    private var outside:Int32=0
     private var link:FlightPath?
     private var restoreData=false
     private var connector:FlightConnector?
@@ -76,13 +97,17 @@ import AVFAudio
     private var app:UIApplication {UIApplication.shared}
     /// Who runs the phone. Changed between calls only.
     @Published private(set) var brain=Brain.chosen
-    private var connected:Bool {brain.routed ? RouterVault.saved : account.signedIn}
+    private var connected:Bool {
+        if !brain.routed {return account.signedIn}
+        return GeminiChoice.engine == .gemini ? GeminiVault.saved : RouterVault.saved
+    }
     func use(_ next:Brain){
         guard phase == .idle,!signingIn,next != brain else {return}
         Brain.chosen=next;brain=next;signedIn=connected;lastAnswer=nil;dismissError()
     }
     private func dial()->any PhoneCall {
-        brain.routed ? RouterCall(setup:.saved) : PhoneSession()
+        if !brain.routed {return PhoneSession()}
+        return GeminiChoice.engine == .gemini ? GeminiLiveCall() : RouterCall(setup:.saved)
     }
     private var knownPhase="idle"
     init(){
@@ -108,7 +133,7 @@ import AVFAudio
     }
     /// The phone locked. iOS closes its controls and the screen with it.
     func locked(){
-        finish(phase == .live ? .session("Your iPhone locked, so the call ended. Start again when you’re ready."):nil,code:"locked")
+        finish(phase == .live ? .session(L.t("Your iPhone locked, so the call ended. Start again when you’re ready.", "你的 iPhone 锁定了，通话已结束。准备好后再重新开始。")):nil,code:"locked")
     }
 
     // MARK: Answering Skydive
@@ -126,7 +151,20 @@ import AVFAudio
         desk.withdraw()
     }
     @discardableResult func reply(_ words:String)->Bool {
-        guard phase == .live,session?.say(words)==true else {return false}
+        guard phase == .live else {return false}
+        let lifted = pausedCall
+        if pausedCall {
+            // A voice stop can be lifted by typing a task; a manual Pause
+            // (or anything else holding the pause) cannot.
+            guard session?.stoppedByVoice == true else {return false}
+            pausedCall=false
+        }
+        guard session?.say(words)==true else {
+            // Delivery failed: keep showing the pause if the call is still
+            // holding it, instead of a Resume button that would do nothing.
+            if lifted { pausedCall = session?.stoppedByVoice ?? false }
+            return false
+        }
         askedAt=now
         voice.stop()
         goBack()
@@ -135,13 +173,17 @@ import AVFAudio
     /// Back to where Skydive was working, once the owner has answered here.
     private func goBack(){
         guard phase == .live,app.applicationState == .active,let driver else {return}
-        let place=lastApp
-        Task {_=await driver.issue(place==nil ? .home:.open("App"),app:place,before:now+3)}
+        let place=lastApp,pid=outside
+        Task {
+            if let place {_=await driver.issue(.open("App"),app:place,before:now+3)}
+            else if BringBack.enabled(),pid>0 {await driver.bringBack(pid)}
+            else {_=await driver.issue(.home,before:now+3)}
+        }
     }
     /// Without notifications there is no other way to show a question.
     private func comeForward() async {
         guard phase == .live,app.applicationState != .active,let driver,let own=Bundle.main.bundleIdentifier else {return}
-        _=await driver.issue(.open("Mobile Dive"),app:own,before:now+3)
+        _=await driver.issue(.open("SkyDive"),app:own,before:now+3)
     }
     func dismissError(){fault=nil;status="";checked=false}
     func clear(){guard phase == .idle else {return};dismissError();lastAnswer=nil}
@@ -159,32 +201,40 @@ import AVFAudio
         signingIn=true;dismissError()
         auth=Task{
             defer {signingIn=false;signedIn=connected;auth=nil}
-            do { if brain.routed {try await account.routerLogin()} else {try await account.browserLogin()} }
+            do {
+                if brain.routed && GeminiChoice.engine == .gemini {
+                    if !GeminiVault.saved {throw GlideError.account(L.t("Add your Gemini key in Settings, under Voice.", "请在设置 → 语音中添加 Gemini 密钥。"))}
+                } else if brain.routed {try await account.routerLogin()}
+                else {try await account.browserLogin()}
+            }
             catch is CancellationError {Brain.chosen=before;brain=before}
-            catch { explain(.account((error as? GlideError)?.message ?? "Couldn’t sign in. Check your internet connection and try again.",at:brain.account)) }
+            catch { explain(.account((error as? GlideError)?.message ?? L.t("Couldn’t sign in. Check your internet connection and try again.", "无法登录，请检查网络连接后重试。"),at:brain.account)) }
         }
     }
     func cancelSignIn(){auth?.cancel()}
-    /// Saves a DeepSeek key its owner copied and switches to it. Says what was wrong otherwise.
+    /// Saves an API key its owner copied and switches to it. Says what was wrong otherwise.
     func connect(key:String) async -> String? {
         do {
-            guard try await RouterCatalog.accepts(key) else {return "DeepSeek didn’t accept that key."}
-            guard phase == .idle,!signingIn else {return "Finish the call first."}
+            guard try await RouterCatalog.accepts(key,provider:RouterSetup.saved.provider) else {return L.t("\(RouterSetup.saved.provider.name) didn’t accept that key.", "\(RouterSetup.saved.provider.name) 未接受该密钥。")}
+            guard phase == .idle,!signingIn else {return L.t("Finish the call first.", "请先结束通话。")}
             try RouterVault.write(key)
         }
-        catch {return (error as? GlideError)?.message ?? "Couldn’t reach DeepSeek. Check your connection."}
+        catch {return (error as? GlideError)?.message ?? L.t("Couldn’t reach \(RouterSetup.saved.provider.name). Check the base URL and your connection.", "无法连接 \(RouterSetup.saved.provider.name)，请检查基础 URL 和网络连接。")}
         use(.mix);signedIn=connected;dismissError()
         return nil
     }
     func signOut(){
         guard !signingIn,phase == .idle else {return}
         do {if brain.routed {try RouterVault.clear()} else {try account.logout()};signedIn=false;lastAnswer=nil;dismissError()}
-        catch {explain(.account("Unlock your phone and try again."))}
+        catch {explain(.account(L.t("Unlock your phone and try again.", "解锁手机后重试。")))}
     }
 
     private func explain(_ problem:FlightFault?,path:FlightPath?=nil) {
         fault=problem
-        if problem != nil || path != nil {report=(path ?? FlightPath()).report(problem)}
+        if problem != nil || path != nil {
+            report=(path ?? FlightPath()).report(problem)
+            DevLog.lastReport=report
+        }
     }
 
     // Fixed milestones and counts only. Never store a frame, app name,
@@ -235,10 +285,11 @@ import AVFAudio
         if test {readyForLogin=false}
         supportStep = prepare ? .checking : .idle
         path.mark(prepare ? "prepare" : (test ? "check":"start"))
-        phase = .waking;status="Starting the local connection…";fault=nil;lastAnswer=nil
+        DevLog.add("flight start test=\(test) prepare=\(prepare)")
+        phase = .waking;status=L.t("Starting the local connection…", "正在启动本地连接…");fault=nil;lastAnswer=nil
         retiredReads.removeAll();recoveryCount=0
         pending=false;taps=0;events=0;switches=0;frames=0;rejected=0;latencies=[];activeSeconds=0
-        ask=nil;stranger=nil;stuck=false;spoken=0;rejoins=0;lastApp=nil
+        ask=nil;stranger=nil;stuck=false;spoken=0;rejoins=0;lastApp=nil;outside=0;pausedCall=false
         launched=now;started=0;lastContext=0;arriving=0;tapped=0;lastAudit=0;revision=0;pid=0
         audit("opening")
         app.isIdleTimerDisabled=test // Auto-Lock would end a download or check.
@@ -322,15 +373,15 @@ import AVFAudio
         try check(id)
         needsPairing=false
         audit("connected")
-        status="Checking controls…"
+        status=L.t("Checking controls…", "正在检查控制…")
         guard try await verifySupport(id,data:data,connector:connector,path:path,files:files,afterInstall:afterInstall) else {return}
         try await verifyFront(id,control:connector.driver,path:path)
         if restoreData {
             path.mark("waiting-on")
-            status="Controls connected. Now turn Airplane Mode off, or Cellular Data back on, and return here."
+            status=L.t("Controls connected. Now turn Airplane Mode off, or Cellular Data back on, and return here.", "控制已连接。现在关闭飞行模式，或重新打开蜂窝数据，然后回到这里。")
             try await waitPath(id,path:path,online:true)
             restoreData=false
-            status="Verifying the connection…"
+            status=L.t("Verifying the connection…", "正在验证连接…")
             try await waitActive(id,limit:6)
             guard connector.route.connected else {path.mark("route-down");throw FlightFault.vpnLost}
             try await verifyFront(id,control:connector.driver,path:path)
@@ -339,14 +390,14 @@ import AVFAudio
     }
     /// iOS closes its pairing service while cellular is the only network. It
     /// opens again on Wi-Fi or offline, and a link made then keeps working after
-    /// cellular returns. The owner changes the setting, never Mobile Dive.
+    /// cellular returns. The owner changes the setting, never SkyDive.
     private func leaveCellular(_ id:UUID,path:FlightPath) async throws {
         path.mark("waiting-off")
         restoreData=true
-        status="iOS can’t open controls on cellular alone. Turn on Airplane Mode in Control Center, then close Control Center. You’ll turn it off again in a moment."
+        status=L.t("iOS can’t open controls on cellular alone. Turn on Airplane Mode in Control Center, then close Control Center. You’ll turn it off again in a moment.", "纯蜂窝网络下 iOS 无法开启控制。请在控制中心打开飞行模式，再关闭控制中心。稍后你会再关掉它。")
         try await waitPath(id,path:path,online:false)
         restoreData=path.kind != .wifi
-        status="Checking iPhone controls…"
+        status=L.t("Checking iPhone controls…", "正在检查 iPhone 控制…")
         path.mark("retry-after-change")
     }
 
@@ -515,9 +566,9 @@ import AVFAudio
     private func readable(_ e:Error)->FlightFault {
         if let fault=e as? FlightFault {return fault}
         if let problem=e as? FlightAssets.Problem {return problem.fault.traced("\(problem) · \(FlightAssets.source)")}
-        if let glide=e as? GlideError {return glide.account ? .account(glide.message,at:brain.account) : .service(glide.message,by:brain.routed ? "DeepSeek" : "Skydive")}
+        if let glide=e as? GlideError {return glide.account ? .account(glide.message,at:brain.account) : .service(glide.message,by:brain.routed ? brain.account : "Skydive")}
         let code=e as NSError
-        return .service("Couldn’t reach \(brain.routed ? "DeepSeek" : "OpenAI").",by:brain.routed ? "DeepSeek" : "Skydive").traced("\(code.domain) \(code.code)")
+        return .service(L.t("Couldn’t reach \(brain.routed ? brain.account : "OpenAI").", "无法连接 \(brain.routed ? brain.account : "OpenAI")。"),by:brain.routed ? brain.account : "Skydive").traced("\(code.domain) \(code.code)")
     }
     private func check(_ id:UUID)throws {
         try Task.checkCancellation()
@@ -538,13 +589,14 @@ import AVFAudio
         sound.use(service.voice)
         let screen=PhoneCapture(pose:driver?.pose.flatMap{$0.folds ? $0:nil}){data in sound.push(data)}
         session=service;capture=screen;phase = .sharing;status=""
+        screen.onRecording={ [weak self] line in self?.status=line }
         screen.onEnd={ [weak self] failure in
             guard let self,self.ticket==id else {return}
             self.finish(failure.map{.session($0)},code:failure==nil ? "share-ended":"capture-error")
         }
         screen.onReady={ [weak self,weak service,weak screen] in
             guard let self,self.ticket==id,let service,let screen else {return}
-            self.phase = .connecting;self.status="Tap outside the sharing panel to continue."
+            self.phase = .connecting;self.status=L.t("Tap outside the sharing panel to continue.", "点按共享面板外继续。")
             self.voice.prepare()
             self.audit("sharing")
             self.call=Task{
@@ -556,7 +608,7 @@ import AVFAudio
                     await self.followFold(id,driver:control)
                     guard self.app.applicationState == .active else {throw CancellationError()}
                     path.mark("pre-service")
-                    self.status="Keep Mobile Dive open."
+                    self.status=L.t("Keep SkyDive open.", "请保持 SkyDive 打开。")
                     self.audit("connecting")
                     try await service.connect(account:self.account,capture:screen,earlier:nil)
                 } catch is CancellationError {if self.ticket==id {self.stop()}}
@@ -584,7 +636,7 @@ import AVFAudio
             switch event {
             case .failed:break
             case .success:self.notices.recovered()
-            case .review:self.notices.issue("Skydive skipped a step it isn’t allowed to take. Tell it what to do instead.")
+            case .review:self.notices.issue(L.t("Skydive skipped a step it isn’t allowed to take. Tell it what to do instead.", "Skydive 跳过了一个不允许执行的步骤。告诉它改怎么做。"))
             }
         }
         service.onFrame={ [weak self] in if self?.ticket==id {self?.frames+=1} }
@@ -595,7 +647,8 @@ import AVFAudio
         service.onAsk={ [weak self] request in
             guard let self,self.ticket==id,self.phase == .live else {return false}
             self.ask=request
-            self.speak("Is this OK? "+request.text)
+            let okPrefix: String = (SpeechLanguage.current == .mandarin || SpeechLanguage.current == .cantonese) ? "这样可以吗？" : "Is this OK? "
+            self.speak(okPrefix+request.text)
             if self.app.applicationState != .active,await !self.desk.show(request) {await self.comeForward()}
             return self.ticket==id
         }
@@ -603,6 +656,12 @@ import AVFAudio
             guard let self,self.ask?.id==request.id || self.ask==nil else {return}
             self.ask=nil
             self.desk.withdraw()
+        }
+        service.onPauseChange={ [weak self] stopped in
+            guard let self,self.ticket==id else {return}
+            self.pausedCall=stopped
+            self.status=stopped ? L.t("Stopped by voice. Say continue or tap Resume.", "已语音停止。说继续或点继续按钮恢复。") : ""
+            self.link?.mark(stopped ? "voice-stopped" : "resumed")
         }
         service.onTrouble={ [weak self] note in
             if self?.ticket==id {self?.link?.mark("skydive-said",note:note)}
@@ -670,7 +729,7 @@ import AVFAudio
                capture.latestFrame != nil,now-capture.lastAudioAt<1.6 {
                 try check(id)
                 recovery.restored();recoveryCount=0
-                pid=top;revision=1;changed=departed;lastContext=now;started=now;lineUp=now;askedAt=now;renewedAt=now
+                pid=top;outside=top;revision=1;changed=departed;lastContext=now;started=now;lineUp=now;askedAt=now;renewedAt=now
                 phase = .live;status=""
                 session.changeView(revision,after:departed)
                 session.arm()
@@ -698,6 +757,7 @@ import AVFAudio
         let own=ProcessInfo.processInfo.processIdentifier
         if top != own,pid != own,now>=arriving {lastApp=nil}
         pid=top
+        if top != own,!stuck {outside=top}
         // The switch that asked for this app already began a new view.
         guard force || now>=arriving else {return}
         revision &+= 1;changed=start
@@ -776,6 +836,7 @@ import AVFAudio
     /// Nobody has asked for anything lately. Until then the local route, which
     /// ends without its app, is told once a minute that the call goes on.
     private func forgotten()->Bool {
+        if pausedCall {askedAt=now;return false}
         if ask != nil || voice.talking {askedAt=now}
         if QuietLimit.over(now-max(askedAt,session?.busyAt ?? 0),sound:level>0.2) {return true}
         if now-renewedAt>=60 {
@@ -786,7 +847,7 @@ import AVFAudio
     }
     private func tick(_ id:UUID){
         if !app.isProtectedDataAvailable {stop();return}
-        if let capture {level=capture.level}
+        level=max(capture?.level ?? 0,max(voice.level,session?.speechLevel ?? 0))
         if phase != .live {
             if case .downloading = supportStep {return} // Its own limits apply.
             if now-launched >= (preparing ? 260 : 170) {finish(.setupTimeout,code:"timeout")}
@@ -801,22 +862,22 @@ import AVFAudio
         if now-lastAudit>3 {audit("live");lastAudit=now}
     }
 
-    private func deliver(_ command:Gesture,id:UUID) async throws ->Bool {
-        guard ticket==id else {return false}
+    private func deliver(_ command:Gesture,id:UUID) async throws ->GestureReceipt {
+        guard ticket==id,!pausedCall else {return .notSent}
         // An app too busy to say it is in front holds up the taps. Leaving it is
         // safe wherever the phone is, and often the only way on.
         func open()->Bool {command.navigation ? mediaReady(id):ready(id)}
         guard open(),!pending,FlightPolicy.supports(command),let driver,let capture,
-              let frame=capture.latestFrame,let service=session,service.alive else {rejected+=1;return false}
+              let frame=capture.latestFrame,let service=session,service.alive else {rejected+=1;return .notSent}
         pending=true
         defer {if self.ticket==id {pending=false}}
         let origin=now,view=revision
-        guard ScreenFrame.hasContrast(frame) else {rejected+=1;return false}
+        guard ScreenFrame.hasContrast(frame) else {rejected+=1;return .notSent}
         let requested:String?
         if case let .open(name)=command {
             requested=await driver.resolve(name)
             try check(id)
-            guard requested != nil else {rejected+=1;return false}
+            guard requested != nil else {rejected+=1;return .notSent}
         } else {requested=nil}
         if command.types,now<tapped+0.2 {
             // A web page takes a moment to focus the field that was tapped.
@@ -828,14 +889,14 @@ import AVFAudio
         // began a new revision, and this command belongs to the old one. Asking
         // again here cost up to 0.95 s in front of a tap on a heavy web page.
         let deadline=origin+(command.navigation ? 4.5:1.55)
-        guard now<deadline,open(),revision==view,service.alive else {rejected+=1;return false}
+        guard now<deadline,open(),revision==view,service.alive else {rejected+=1;return .notSent}
         if command.navigation {arriving=deadline}
         let sent=await driver.issue(command,app:requested,before:deadline)
         try check(id)
-        guard sent == .sent else {arriving=0;rejected+=1;return false}
+        guard sent == .sent else {arriving=0;rejected+=1;return sent == .uncertain ? GestureReceipt.uncertain : GestureReceipt.notSent}
         events+=1
         if case .tap=command {tapped=now;taps+=1;latencies.append(Int(1000*(now-origin)))}
-        guard command.navigation else {return true}
+        guard command.navigation else {return .sent}
         lastApp=requested
         switches+=1
         let issued=now
@@ -851,16 +912,17 @@ import AVFAudio
         let moved=capture.lastFrameAt>issued
         revision &+= 1;changed=issued
         service.changeView(revision,after:moved ? issued : capture.lastFrameAt-0.001)
-        return true
+        return .sent
     }
     func stop(){follow=nil;tries=9;finish(nil,code:"stopped")}
     private func finish(_ reason:FlightFault?,code:String){
         guard phase != .idle && phase != .stopping else {return}
         if !checking {
-            let message = code=="quiet" ? "The call ended after 2 minutes without a request." : reason?.message
+            let message = code=="quiet" ? L.t("The call ended after 2 minutes without a request.", "2 分钟没有新请求，通话已结束。") : reason?.message
             notices.finish(message)
         }
         voice.finish()
+        pausedCall=false
         ticket=UUID()
         app.isIdleTimerDisabled=false
         phase = .stopping
@@ -869,12 +931,13 @@ import AVFAudio
             path?.fact("Call","\(Int(now-started)) s · \(taps) taps · \(switches) app switches · \(session?.errors ?? 0) Skydive errors")
         }
         if let shared=capture?.note {path?.fact("Shared picture",shared)}
+        DevLog.add("flight end code=\(code) shared=\(capture?.note ?? "none")")
         path?.mark(code)
         let restore=restoreData
         let oldDriver=driver,route=tunnel,screen=capture
         let next=follow,test=checking,install=preparing
         follow=nil
-        status=next==nil ? "":"Trying again…"
+        status=next==nil ? "":L.t("Trying again…", "正在重试…")
         ask=nil;desk.withdraw()
         oldDriver?.stop()
         retiredReads.merge(oldDriver?.readFailures ?? [:],uniquingKeysWith:+)
@@ -945,7 +1008,7 @@ final class MicRoute:@unchecked Sendable {
     /// Mean square levels: the room before the voice, and while it speaks.
     private var room=0.0,heard=0.0,count=0.0
     func use(_ next:any VoiceInput){lock.withLock{input=next}}
-    /// Mobile Dive is about to speak. Muted, the call gets silence, not a gap.
+    /// SkyDive is about to speak. Muted, the call gets silence, not a gap.
     func speaking(muted:Bool){lock.withLock{
         if !speaking {heard=0;count=0}
         speaking=true;self.muted=muted

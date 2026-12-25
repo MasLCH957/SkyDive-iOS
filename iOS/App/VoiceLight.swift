@@ -26,11 +26,12 @@ final class VoiceLight {
         }
         let dt = lastTime.map { min(0.067, max(0, time - $0)) } ?? 1.0 / 30
         lastTime = time
-        // Call.level is log-normalized and already holds short peaks. Bring it
-        // back toward a power curve before VoiceGlowKit's soft saturation.
+        // Call.level is log-normalized (normal speech ~0.5-0.65) and already
+        // holds short peaks. Shape it directly: squaring it first (the old
+        // curve) flattened speech to a barely visible wobble.
         let raw = min(1, max(0, level))
-        let target = live ? Self.shape(raw * raw * 0.82, 0.028) : 0
-        frame.amplitude = Self.follow(frame.amplitude, target, dt, 0.078, 0.26)
+        let target = live ? Self.shape(raw, 0.05) : 0
+        frame.amplitude = Self.follow(frame.amplitude, target, dt, 0.055, 0.30)
         frame.elapsed += dt * (live ? 1.12 : 0.70)
         // Integrate the speed. Multiplying wall time by a changing level makes
         // the ribbons jump on every syllable in long sessions.

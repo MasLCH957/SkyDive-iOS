@@ -69,7 +69,7 @@ import DiveVoice
         }
     }
     var note: String {
-        if case .loading(let part) = state { return "Preparing… \(Int(part * 100))%" }
-        return "Hear the answers"
+        if case .loading(let part) = state { return L.t("Preparing… \(Int(part * 100))%", "准备中… \(Int(part * 100))%") }
+        return L.t("Hear the answers", "听回答")
     }
 }

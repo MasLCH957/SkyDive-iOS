@@ -12,9 +12,9 @@ final class AppNames:@unchecked Sendable {
 /// Revocation uses the native cancellation flag so a pending gesture can
 /// release its contact.
 final class FlightDriver:@unchecked Sendable {
-    private let work=DispatchQueue(label:"Mobile Dive • paired device",qos:.userInitiated)
-    private let looks=DispatchQueue(label:"Mobile Dive • foreground",qos:.userInitiated)
-    private let labels=DispatchQueue(label:"Mobile Dive • app names",qos:.userInitiated)
+    private let work=DispatchQueue(label:"SkyDive • paired device",qos:.userInitiated)
+    private let looks=DispatchQueue(label:"SkyDive • foreground",qos:.userInitiated)
+    private let labels=DispatchQueue(label:"SkyDive • app names",qos:.userInitiated)
     let names:AppNames
     init(names:AppNames=AppNames()){self.names=names}
     private let link=TestRun()
@@ -176,6 +176,16 @@ final class FlightDriver:@unchecked Sendable {
             return id
         }
     }
+    /// Back to what was in front, known only by its process. The phone's own
+    /// record says which app that is. Without an answer nothing moves.
+    /// Ported from upstream PallavAg/mobile-dive 761c0b7; gated by BringBack.
+    func bringBack(_ pid:Int32)async {
+        await run(on:labels) { [self] in
+            guard !stopped,pid>0,let device=link.device,
+                  let said=flight_bring_back(names.list,device,pid) else {return}
+            rr_string_free(said)
+        }
+    }
     enum Delivery {case sent, changed, uncertain}
     // The only gesture allowed from inside Flight, before the live command
     // channel is armed. The caller has just verified sharing and owner focus.
@@ -196,13 +206,20 @@ final class FlightDriver:@unchecked Sendable {
         return await serial { [self] in
             guard !stopped,let d=link.device,ProcessInfo.processInfo.systemUptime<before else {return .changed}
             let p:UnsafeMutablePointer<CChar>?
-            switch input {
+            // A drag off the bottom edge would leave the app; start above it.
+            switch input.staying {
             case .open:
                 guard let app else {return .changed}
                 p=rr_device_activate(d,app)
             case let .tap(x,y):
                 let at=spot(CGPoint(x:x,y:y))
                 p=rr_device_tap(d,at.x,at.y)
+            case let .hold(x,y,t):
+                // A swipe that goes nowhere: the finger stays down, then lifts.
+                let at=spot(CGPoint(x:x,y:y))
+                let seconds:Double=min(max(t,0.5),5)
+                let milliseconds:UInt32=UInt32(seconds*1000)
+                p=rr_device_swipe(d,at.x,at.y,at.x,at.y,milliseconds)
             case let .drag(x,y,a,b,t):
                 let from=spot(CGPoint(x:x,y:y)),to=spot(CGPoint(x:a,y:b))
                 p=rr_device_swipe(d,from.x,from.y,to.x,to.y,UInt32(t*1000))

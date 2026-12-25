@@ -34,7 +34,7 @@ private struct TouchPad: UIViewRepresentable {
         let view = FlightTarget()
         view.backgroundColor = .clear
         view.isAccessibilityElement = true
-        view.accessibilityLabel = "Local touch target"
+        view.accessibilityLabel = L.t("Local touch target", "本地触摸目标")
         view.accessibilityTraits = .image
         view.model = model
         model.target = view
@@ -42,7 +42,7 @@ private struct TouchPad: UIViewRepresentable {
     }
     func updateUIView(_ view: FlightTarget, context: Context) {
         model.target = view
-        view.accessibilityValue = model.hit ? "Touch received" : "Waiting"
+        view.accessibilityValue = model.hit ? L.t("Touch received", "已收到触摸") : L.t("Waiting", "等待中")
     }
 }
 
@@ -54,7 +54,7 @@ struct FlightView: View {
     private var action: some View {
         Button(
             model.repairSuggested || model.fault?.fix == .pair
-                ? "Pair again" : model.paired ? "Test one tap" : "Pair this iPhone"
+                ? L.t("Pair again", "重新配对") : model.paired ? L.t("Test one tap", "测试点按") : L.t("Pair this iPhone", "配对这台 iPhone")
         ) {
             if model.paired && !model.repairSuggested && model.fault?.fix != .pair { model.test() } else { model.pair() }
         }.buttonStyle(FlightButton())
@@ -68,15 +68,15 @@ struct FlightView: View {
                     VStack(spacing: 12) {
                         Text(
                             model.title.isEmpty
-                                ? (model.paired ? "Ready for a tap" : "Pair this iPhone") : model.title
+                                ? (model.paired ? L.t("Ready for a tap", "准备点按") : L.t("Pair this iPhone", "配对这台 iPhone")) : model.title
                         )
                         .font(.title.bold()).tracking(-0.75)
                         .accessibilityAddTraits(.isHeader)
                         Text(
                             model.info.isEmpty
                                 ? (model.paired
-                                    ? "Keep your hands off the blue target. Mobile Dive will tap it for you."
-                                    : "Pair this iPhone to try one tap here.") : model.info
+                                    ? L.t("Keep your hands off the blue target. SkyDive will tap it for you.", "不要碰蓝色目标，SkyDive 会替你点按它。")
+                                    : L.t("Pair this iPhone to try one tap here.", "配对这台 iPhone，在这里试一次点按。")) : model.info
                         )
                         .font(.body).foregroundStyle(FlightPalette.detail).lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -115,13 +115,13 @@ struct FlightView: View {
                                 FaultDetailsButton(fault: fault, report: model.report)
                             } else if model.busy || model.pairing {
                                 ProgressView()
-                                Button("Cancel", action: model.stop).buttonStyle(FlightButton(.quiet))
+                                Button(L.t("Cancel", "取消"), action: model.stop).buttonStyle(FlightButton(.quiet))
                             } else {
                                 action
                                 Text(
                                     model.paired
-                                        ? "Stay on trusted Wi-Fi. This test uses a local VPN and may disconnect another VPN."
-                                        : "Approve in iOS Settings. The pairing stays on this iPhone."
+                                        ? L.t("Stay on trusted Wi-Fi. This test uses a local VPN and may disconnect another VPN.", "保持连接可信 Wi-Fi。此测试使用本地 VPN，可能断开其他 VPN。")
+                                        : L.t("Approve in iOS Settings. The pairing stays on this iPhone.", "在 iOS 设置中批准。配对信息只留在你的 iPhone 上。")
                                 )
                                 .font(.footnote).foregroundStyle(FlightPalette.detail).lineSpacing(2)
                                 .fixedSize(horizontal: false, vertical: true)

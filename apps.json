@@ -1,0 +1,43 @@
+{
+  "name": "SkyDive",
+  "identifier": "com.maslch.skydive.source",
+  "subtitle": "SkyDive 语音控屏",
+  "description": "SkyDive iOS 语音控屏，未签名 IPA，SideStore 用免费 Apple ID 重签。",
+  "iconURL": "https://raw.githubusercontent.com/MasLCH957/SkyDive-iOS/main/iOS/App/Assets.xcassets/IconPreviewSky.imageset/IconPreviewSky.png",
+  "website": "https://github.com/MasLCH957/SkyDive-iOS",
+  "tintColor": "2E7CF6",
+  "apps": [
+    {
+      "name": "SkyDive",
+      "bundleIdentifier": "com.maslch.skydive",
+      "developerName": "Mas (MasLCH957)",
+      "subtitle": "语音控屏",
+      "localizedDescription": "边说边聊控制 iPhone：iOS 语音 / SenseVoice 离线 / Gemini Live，任意 OpenAI 兼容 API。需 LocalDevVPN + iOS 27。",
+      "iconURL": "https://raw.githubusercontent.com/MasLCH957/SkyDive-iOS/main/iOS/App/Assets.xcassets/IconPreviewSky.imageset/IconPreviewSky.png",
+      "tintColor": "2E7CF6",
+      "category": "utilities",
+      "screenshots": [],
+      "versions": [
+        {
+          "version": "1.0",
+          "buildVersion": "28",
+          "date": "2026-12-24T18:12:00+08:00",
+          "localizedDescription": "build28：Bundle ID com.maslch.skydive、图标修复、回前台开关、Provider 拉模型。",
+          "downloadURL": "https://github.com/MasLCH957/SkyDive-iOS/releases/download/v1.0-build28/skydive-unsigned.ipa",
+          "size": 29575019,
+          "minOSVersion": "27.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSMicrophoneUsageDescription": "语音指令",
+          "NSSpeechRecognitionUsageDescription": "语音转文字",
+          "NSLocalNetworkUsageDescription": "连接本机控制通道",
+          "NSPhotoLibraryAddUsageDescription": "保存录屏"
+        }
+      }
+    }
+  ],
+  "news": []
+}
