@@ -96,7 +96,7 @@ import Speech
     private var confirmedNames = Set<String>()
     /// Other spellings the recognizer offered for the last spoken
     /// instruction; a name spelled two ways is a doubt worth asking about.
-    private var heardAlts = [String] = []
+    private var heardAlts: [String] = []
     /// The last thing told to the owner, for the session summary.
     private var lastTold = ""
     /// Proactive watching: last check, and checks in the last hour.
