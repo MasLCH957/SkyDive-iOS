@@ -308,7 +308,7 @@ struct LiveView: View {
             if shouldCheck { return L.t("Check that iOS can open apps and handle taps before you sign in.", "登录前先检查 iOS 能否打开应用和处理点按。") }
             if !model.signedIn { return L.t("This iPhone is ready. Connect your account to use Skydive.", "这台 iPhone 已就绪，连接账号即可使用 SkyDive。") }
             if micDenied { return L.t("Allow microphone access for SkyDive in Settings.", "请在系统设置中允许 SkyDive 使用麦克风。") }
-            if model.checked { return L.t("Your iPhone is ready. The local VPN is off.", "你的 iPhone 已就绪，本地 VPN 已关闭。") }
+            if model.checked { return L.t("Your iPhone is ready. SkyDive local tunnel is off.", "你的 iPhone 已就绪，SkyDive 本地隧道未启用。") }
             return L.t("Say what you need when the Home Screen appears.", "回到主屏幕后，说出你需要什么。")
         case .sharing: return L.t("Turn on Microphone, choose Share Entire Screen, then close the panel.", "打开麦克风，选择共享整个屏幕，然后关闭面板。")
         case .live: return model.pausedCall ? L.t("Sharing stays on. Tap Resume when you want SkyDive to listen again.", "共享保持开启。点继续，SkyDive 会重新开始听。") : L.t("Use any app while I work. Come back here to reply or stop.", "我工作时你可以用任何应用，回来这里回复或停止。")

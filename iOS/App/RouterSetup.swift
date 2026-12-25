@@ -94,7 +94,7 @@ struct RouterSetup: Codable, Equatable, Sendable {
     var ears = Ears.scribe3
     /// Think as soon as the owner seems to have finished, and open a named app
     /// while they are still talking.
-    var eager = true
+    var eager = false
     /// Do "Open Maps" or "Go home" without a model.
     var instant = true
     /// Optional, so a setup saved by an earlier build still opens.
@@ -105,7 +105,7 @@ struct RouterSetup: Codable, Equatable, Sendable {
     }
     init(hands: RouterModel) { self.hands = hands }
     /// How many of the settings under Advanced its owner has changed.
-    var changes: Int { tuning.changes + (eager ? 0 : 1) + (instant ? 0 : 1) }
+    var changes: Int { tuning.changes + (eager ? 1 : 0) + (instant ? 0 : 1) }
 
     /// Everything in a request but its words, picture and tools.
     func options(for hands: RouterModel) -> [String: Any] {
@@ -137,6 +137,13 @@ struct RouterSetup: Codable, Equatable, Sendable {
                 // Tested models keep the settings this version of the app ships.
                 var setup = setup
                 if let known = RouterModel.tested.first(where: { $0.id == setup.hands.id }) { setup.hands = known }
+                // Build 37 turns off eager start once for existing installs: partial
+                // speech ("微") must never open an app or start a task by itself.
+                if !UserDefaults.standard.bool(forKey: "router-eager-off-v37") {
+                    setup.eager = false
+                    UserDefaults.standard.set(true, forKey: "router-eager-off-v37")
+                    UserDefaults.standard.set(try? JSONEncoder().encode(setup), forKey: slot)
+                }
                 return setup
             } ?? Self(hands: Preset.balanced.model)
             kept = read
