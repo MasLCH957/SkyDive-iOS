@@ -78,6 +78,14 @@ Read this file before changing build, signing, pairing, or agent behavior. It re
 - Device feedback: WeChat global search matched a wrong homophone name (黄志鸿 vs 黄志宏), and its saved search-history row compounded the mistake. Prompt now: scroll the chat list for the exact name first; if absent open the Contacts tab (通讯录) and search there; avoid global web search; never tap search history, near-matches or homophones; verify the chat header before sending.
 - Chinese typing: instructions and `type_text` description now require reading the candidate row and tapping only the exact characters; swipe candidates or erase/retype when the exact word is missing; never pick a homophone.
 
+## 2026-12-25 build36 name guard and spoken confirmation / 名字守卫与语音确认
+
+- `RouterCall` name guard: before a tap, tasks that look up a person ("给X发…", 联系/发给/发消息/打电话…) OCR the current frame (on-device, 0.6 s cap, `anchors(force: true)`) and find the text under the tap point. If it is a 2-4 character Chinese name that sounds like a name in the instruction but is written with other characters (宏 vs 鸿), the tap is held and the owner is asked out loud through `OwnerAsk` with per-character hints ("鸿雁的鸿 / 宏伟的宏"). Yes -> tap goes ahead and the spelling is confirmed for the rest of the call; No -> the step fails back to the model with the correct spelling to search for. Asked only on taps; search-history rows are not banned when the characters match. `askName` fails open when the question cannot be shown.
+- Alternatives from speech recognition: `RouterEars.Words` now carries `alts` (n-best `transcriptions` plus `SFTranscriptionSegment.alternativeSubstrings`), and `nameDoubt` also asks when an alternate transcript spells the name differently, covering mis-heard names as well as mis-tapped ones.
+- Spoken answers: while a question is waiting (`asked`), a whole short "是/是的/对/可以…" or "不是/不对/不行…" answers it by voice before echo filtering; other speech is ignored until the answer arrives. `session end` now reports `guard=N`.
+- Not changed: build35 prompt rules (now measured, not the source of truth), contextualStrings biasing (no reliable name source without Contacts permission), `taps` batches and `press_and_hold` are not gated.
+- Version bumped to 36.
+
 ## Next steps 下一步
 
 1. Record the latest `main` build number/result and on-device test (install method, pairing, LocalDevVPN, Pair / Check, permissions, exact Chinese voice tasks tested, including failures).

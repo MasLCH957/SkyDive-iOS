@@ -91,6 +91,12 @@ import Speech
     private var ahead: (app: String, done: Task<Bool, Never>)?
     /// Where the last tap landed (0-1000), marked on the next picture.
     private var lastTap: (x: Double, y: Double)?
+    /// Names the owner already confirmed in this call, so the same spelling
+    /// is not asked about twice.
+    private var confirmedNames = Set<String>()
+    /// Other spellings the recognizer offered for the last spoken
+    /// instruction; a name spelled two ways is a doubt worth asking about.
+    private var heardAlts = [String] = []
     /// The last thing told to the owner, for the session summary.
     private var lastTold = ""
     /// Proactive watching: last check, and checks in the last hour.
@@ -160,7 +166,7 @@ import Speech
         http.invalidateAndCancel()
         let firstNote = RouterTally.middle(firsts).map { String(format: "%.2f", $0) } ?? "-"
         let eachNote = RouterTally.middle(paces).map { String(format: "%.2f", $0) } ?? "-"
-        DevLog.add("session end model=\(hands.name) tasks=\(requests) turns=\(answers) steps=\(toolSteps) first=\(firstNote) each=\(eachNote) undelivered=\(counters["undelivered", default: 0]) softPaused=\(counters["barge-in", default: 0])")
+        DevLog.add("session end model=\(hands.name) tasks=\(requests) turns=\(answers) steps=\(toolSteps) first=\(firstNote) each=\(eachNote) undelivered=\(counters["undelivered", default: 0]) softPaused=\(counters["barge-in", default: 0]) guard=\(counters["guard-ask", default: 0])")
         if requests > 0 {
             RouterTally.last = RouterTally(model: hands.name, requests: requests, steps: answers, first: RouterTally.middle(firsts), each: RouterTally.middle(paces), dollars: spent)
             requests = 0
@@ -206,6 +212,7 @@ import Speech
         clearSoftPause()
         if voiceStopped { voiceStopped = false; onPauseChange?(false) }
         DevLog.add("typed task (\(words.count) chars)")
+        heardAlts = []
         begin(words, gate: Gate(open: true), typed: true)
         return true
     }
@@ -223,6 +230,24 @@ import Speech
         // Finished words end any barge-in freeze; what follows below is the
         // usual cancel-and-switch, untouched.
         if heard.final { clearSoftPause() }
+        // A spoken question is waiting (a doubtful name, or the model's
+        // confirm): "yes"/"no" answers it; anything else waits instead of
+        // starting work. Checked before echo filtering because "是" is one
+        // token and can also appear inside the question read out loud.
+        if let pending = asked, pending.yes == nil {
+            guard heard.final else { return }
+            if let yes = Self.answerPhrase(words) {
+                DevLog.add("asked answered by voice: \(yes ? "yes" : "no")")
+                answer(pending.id, yes)
+                return
+            }
+            // A stop phrase is a "no" to the question, and then the usual
+            // stop handling below still cancels the task. Any other speech
+            // waits for the answer instead of starting a new task.
+            guard MiniBrain.isStopPhrase(words) else { return }
+            answer(pending.id, false)
+        }
+        if heard.final { heardAlts = heard.alts }
         if echoes(words) {
             if heard.final { counters["echo", default: 0] += 1; early?.gate.shut(); early = nil }
             return
@@ -709,6 +734,25 @@ import Speech
             timings.append("tap \(step.arguments)")
             #endif
             if let why = outdated(x, y, first: first) { counters["moved", default: 0] += 1; return outcome(false, why) }
+            // A name that sounds right but is written with other characters:
+            // ask the owner before this tap picks the wrong person.
+            if let doubt = await nameDoubt(x: x, y: y, words: words) {
+                counters["guard-ask", default: 0] += 1
+                let verdict = await askName(nameQuestion(doubt))
+                let said = verdict.map { $0 ? "yes" : "no" } ?? "unavailable"
+                DevLog.add("guard name shown=\(doubt.shown) asked=\(doubt.asked) answer=\(said)")
+                switch verdict {
+                case .some(true):
+                    confirmedNames.insert(doubt.shown)
+                    // Asking can bring Skydive to the front and back, so
+                    // the screen may have moved while the question waited.
+                    if let why = outdated(x, y, first: false) { counters["moved", default: 0] += 1; return outcome(false, why) }
+                case .some(false):
+                    return outcome(false, "Not the right person: the screen shows “\(doubt.shown)”, but the owner wants “\(doubt.asked)”. Do not tap “\(doubt.shown)” again. Clear the field and search again for “\(doubt.asked)”.")
+                case .none:
+                    break
+                }
+            }
             lastTap = (x, y)
             moved = now
             return await deliver([.tap(x, y)]) ? outcome(true) : outcome(false, "The tap didn't arrive.")
@@ -858,6 +902,134 @@ import Speech
         while asked?.yes == nil, now < end, active, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(40)) }
         return asked?.yes == true && active
     }
+
+    // MARK: Name guard
+
+    /// Whether the instruction is about finding a person: only those pay
+    /// for one on-device OCR read before each tap.
+    private func looksLikeNameTask(_ words: String) -> Bool {
+        for marker in ["发消息", "发微信", "发短信", "发给", "发个", "联系", "打电话", "打给", "加好友", "加个好友", "找一下", "转告", "回复", "备注"] where words.contains(marker) {
+            return true
+        }
+        let lower = words.lowercased()
+        for marker in ["message", "contact", "text "] where lower.contains(marker) {
+            return true
+        }
+        let chars = Array(words)
+        guard let start = chars.firstIndex(of: "给") else { return false }
+        let verbs: [Character] = ["发", "打", "说", "写", "回", "转", "拜"]
+        for i in (start + 1)..<min(chars.count, start + 6) {
+            guard isHan(chars[i]) else { break }
+            if verbs.contains(chars[i]) { return i - start - 1 >= 2 }
+        }
+        return false
+    }
+
+    /// A tap landing on a name that sounds like the name in the instruction
+    /// but is written with other characters: a homophone that would pick a
+    /// different person (黄志宏 vs 黄志鸿). Nil when there is nothing to ask.
+    private func nameDoubt(x: Double, y: Double, words: String) async -> (shown: String, asked: String)? {
+        guard looksLikeNameTask(words), let frame = capture?.latestFrame else { return nil }
+        let anchors = await VisionTools.anchors(in: frame, timeout: 0.6, force: true)
+        guard !anchors.isEmpty else { return nil }
+        let point = CGPoint(x: min(max(x, 0), 1), y: min(max(y, 0), 1))
+        guard let hit = anchors.first(where: { $0.rect.insetBy(dx: -0.03, dy: -0.012).contains(point) }) else { return nil }
+        let shown = hit.text
+        guard (2...4).contains(shown.count), shown.allSatisfy(isHan), !confirmedNames.contains(shown) else { return nil }
+        let dial = sound(shown)
+        guard !dial.isEmpty else { return nil }
+        let same = hanWindows(words, length: shown.count)
+        if !same.contains(shown), let asked = same.first(where: { sound($0) == dial }) {
+            return (shown, asked)
+        }
+        // The instruction agrees with the screen: only an alternate
+        // transcript that spells a name differently still raises doubt.
+        for alt in heardAlts where alt != words {
+            if let asked = hanWindows(alt, length: shown.count).first(where: { $0 != shown && sound($0) == dial }) {
+                return (shown, asked)
+            }
+        }
+        return nil
+    }
+
+    /// Ask the owner, out loud, whether a doubtful spelling is the person
+    /// they meant. Nil when the question could not be shown: the guard must
+    /// never freeze a call just because it could not ask.
+    private func askName(_ question: String) async -> Bool? {
+        let request = OwnerAsk(["text": question])
+        asked = (request.id, nil)
+        defer { asked = nil; onAsked?(request) }
+        guard await onAsk?(request) == true else { return nil }
+        let end = now + 90
+        while asked?.yes == nil, now < end, active, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(40)) }
+        guard asked?.yes != nil, active, !Task.isCancelled else { return nil }
+        return asked?.yes == true
+    }
+
+    private func nameQuestion(_ doubt: (shown: String, asked: String)) -> String {
+        let shownHint = differingHint(doubt.shown, doubt.asked)
+        let askedHint = differingHint(doubt.asked, doubt.shown)
+        let shownPart = shownHint.isEmpty ? "“\(doubt.shown)”" : "“\(doubt.shown)”（\(shownHint)）"
+        let askedPart = askedHint.isEmpty ? "“\(doubt.asked)”" : "“\(doubt.asked)”（\(askedHint)）"
+        return "屏幕上显示的是\(shownPart)，您说的是\(askedPart)。是同一个人吗？"
+    }
+
+    /// A word that pins down each differing character when read aloud, so
+    /// the owner can tell 宏 from 鸿 in speech: the two names sound the
+    /// same, only the characters differ.
+    private func differingHint(_ text: String, _ other: String) -> String {
+        let a = Array(text), b = Array(other)
+        guard a.count == b.count else { return "" }
+        var parts = [String]()
+        for (x, y) in zip(a, b) where x != y {
+            if let hint = Self.wordHints[x] { parts.append(hint) }
+        }
+        return parts.joined(separator: "、")
+    }
+
+    private func isHan(_ character: Character) -> Bool {
+        character.unicodeScalars.allSatisfy { (0x4E00...0x9FFF).contains($0.value) || (0x3400...0x4DBF).contains($0.value) }
+    }
+
+    private func hanWindows(_ text: String, length: Int) -> [String] {
+        let chars = Array(text)
+        guard length > 0, chars.count >= length else { return [] }
+        var out = [String]()
+        for i in 0...(chars.count - length) {
+            let slice = chars[i..<(i + length)]
+            if slice.allSatisfy(isHan) { out.append(String(slice)) }
+        }
+        return out
+    }
+
+    /// Pronounced alike: toneless pinyin. 宏 and 鸿 share it, which is the
+    /// whole problem with names.
+    private func sound(_ text: String) -> String {
+        let latin = text.applyingTransform(.mandarinToLatin, reverse: false) ?? text
+        return latin.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            .filter { $0.isLetter }
+    }
+
+    /// Whole short phrases only, so ordinary instructions are never taken
+    /// for an answer to a waiting question.
+    private static func answerPhrase(_ text: String) -> Bool? {
+        let plain = Self.plain(text)
+        if yesPhrases.contains(plain) { return true }
+        if noPhrases.contains(plain) { return false }
+        return nil
+    }
+
+    private static let yesPhrases: Set<String> = ["是", "是的", "是的是的", "对", "对的", "嗯", "嗯嗯", "好", "好的", "可以", "行", "行的", "没问题", "是啊", "是的呢", "ok", "okay", "yes", "yeah", "yep", "sure", "correct", "right"]
+    private static let noPhrases: Set<String> = ["不", "不是", "不对", "不可以", "不行", "不要", "别", "算了", "取消", "停", "no", "nope", "not", "wrong", "cancel", "stop"]
+    private static let wordHints: [Character: String] = [
+        "宏": "宏伟的宏", "鸿": "鸿雁的鸿", "红": "红色的红", "洪": "洪水的洪",
+        "志": "志向的志", "智": "智慧的智", "治": "治理的治", "至": "到来的至",
+        "明": "明天的明", "铭": "铭记的铭", "名": "名字的名", "丽": "美丽的丽",
+        "力": "力量的力", "莉": "茉莉的莉", "军": "军队的军", "俊": "英俊的俊",
+        "杰": "杰出的杰", "洁": "清洁的洁", "伟": "伟大的伟", "纬": "经纬的纬",
+        "静": "安静的静", "晶": "水晶的晶", "敏": "敏捷的敏", "民": "人民的民",
+        "强": "坚强的强", "墙": "墙壁的墙", "洋": "海洋的洋", "阳": "太阳的阳",
+    ]
 
     // MARK: Screen
 
@@ -1109,7 +1281,13 @@ final class Meter: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
 /// Partial words while the owner talks; a sentence is final after about
 /// 0.9s without new words. Chinese first, English fallback.
 final class RouterEars: @unchecked Sendable {
-    struct Words: Sendable { let text: String; let final: Bool; let finished: Double }
+    struct Words: Sendable {
+        let text: String
+        let final: Bool
+        let finished: Double
+        /// Other spellings of the same utterance the recognizer offered.
+        var alts: [String] = []
+    }
     private(set) var mayRetry = true
     private let lock = NSLock()
     private var recognizer: SFSpeechRecognizer?
@@ -1120,6 +1298,9 @@ final class RouterEars: @unchecked Sendable {
     private var closed = false
     private var latest = ""
     private var latestAt = 0.0
+    /// Alternative spellings seen with the newest result, kept for the
+    /// final words (endpoint() finishes without a result in hand).
+    private var latestAlts = [String]()
     private var timer: Task<Void, Never>?
     /// Bumped on every restart so a cancelled task's error callback
     /// cannot restart again and spawn competing recognition tasks.
@@ -1169,8 +1350,18 @@ final class RouterEars: @unchecked Sendable {
             guard current else { return }
             if let result {
                 let text = result.bestTranscription.formattedString
+                // Other spellings the recognizer considered, plus the
+                // per-segment alternatives (宏 vs 鸿): a name written two
+                // ways is exactly when the owner should be asked.
+                var alts = result.transcriptions.prefix(4).map(\.formattedString)
+                for segment in result.bestTranscription.segments {
+                    alts.append(contentsOf: segment.alternativeSubstrings)
+                }
+                var seen = Set<String>()
+                alts = alts.filter { !$0.isEmpty && $0 != text && seen.insert($0).inserted }
                 let changed = lock.withLock { () -> Bool in
                     if !text.isEmpty { self.everHeard = true; self.failures = 0 }
+                    self.latestAlts = alts
                     guard text != self.latest else { return false }
                     self.latest = text; self.latestAt = ProcessInfo.processInfo.systemUptime
                     return true
@@ -1223,14 +1414,15 @@ final class RouterEars: @unchecked Sendable {
     }
     private func finish(_ text: String) {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let alts = lock.withLock { self.latestAlts }
         restart()
-        if !words.isEmpty { emit(Words(text: words, final: true, finished: 1)) }
+        if !words.isEmpty { emit(Words(text: words, final: true, finished: 1, alts: alts)) }
     }
     private func restart() {
         task?.cancel(); task = nil
         let wasClosed = lock.withLock { () -> Bool in
             self.generation += 1
-            self.request?.endAudio(); self.request = nil; self.latest = ""; self.latestAt = 0
+            self.request?.endAudio(); self.request = nil; self.latest = ""; self.latestAt = 0; self.latestAlts = []
             return self.closed
         }
         if !wasClosed { start() }
