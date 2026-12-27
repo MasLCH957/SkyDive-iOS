@@ -36,6 +36,7 @@ struct SettingsPage: View {
     @State private var choosing = false
     @State private var versionTaps = 0
     @State private var showDevConsole = false
+    @State private var exportedLog: ExportItem?
     @State private var mix = RouterSetup.saved
     @AppStorage(AppLanguage.key) private var uiLanguage = AppLanguage.system.rawValue
     /// iOS hasn't asked yet, or hasn't said.
@@ -83,12 +84,20 @@ struct SettingsPage: View {
                     Step(title: L.key("Test one tap", "测试点按"), note: L.key("Watch SkyDive tap a target", "看 SkyDive 点按目标"), icon: "hand.tap.fill", hue: .lilac, id: "test") { go(.test) }
                     Step(title: L.key("Pair again", "重新配对"), note: L.key("If iOS stopped accepting this pairing", "如果 iOS 不再接受当前配对"), icon: "link", hue: .mint, id: "settings.repair") { go(.pair) }
                     Step(title: L.key("Setup guide", "设置引导"), note: L.key("Go through setup from the start", "从头走一遍设置"), icon: "list.bullet", hue: .rose, id: "guide") { go(.guide) }
+                    Button { if let url = DevLog.exportFile() { exportedLog = ExportItem(url: url) } } label: {
+                        FlightRow(title: L.key("Export diagnostic log", "导出诊断日志"), note: L.key("Share the task log and last report as a file", "把任务日志和上次报告导出为文件分享"), icon: "square.and.arrow.up", hue: .mint) { RowArrow() }
+                    }
+                    .buttonStyle(RowButton()).accessibilityIdentifier("settings.exportlog")
                     Outside(title: L.key("Fix a problem", "解决问题"), note: L.key("Look up a code such as MD-31", "查询 MD-31 这类代码"), icon: "wrench.and.screwdriver.fill", hue: .sky,
                         link: FlightFault.guide)
                 }
             } else {
                 FlightSection(title: L.key("Something not working?", "遇到问题？")) {
                     Step(title: L.key("Setup guide", "设置引导"), note: L.key("Go through setup from the start", "从头走一遍设置"), icon: "list.bullet", hue: .rose, id: "guide") { go(.guide) }
+                    Button { if let url = DevLog.exportFile() { exportedLog = ExportItem(url: url) } } label: {
+                        FlightRow(title: L.key("Export diagnostic log", "导出诊断日志"), note: L.key("Share the task log and last report as a file", "把任务日志和上次报告导出为文件分享"), icon: "square.and.arrow.up", hue: .mint) { RowArrow() }
+                    }
+                    .buttonStyle(RowButton()).accessibilityIdentifier("settings.exportlog")
                     Outside(title: L.key("Fix a problem", "解决问题"), note: L.key("Look up a code such as MD-31", "查询 MD-31 这类代码"), icon: "wrench.and.screwdriver.fill", hue: .sky,
                         link: FlightFault.guide)
                 }
@@ -105,6 +114,9 @@ struct SettingsPage: View {
                     if versionTaps >= 5 { versionTaps = 0; showDevConsole = true }
                 }
                 .sheet(isPresented: $showDevConsole) { DevConsole() }
+                .sheet(item: $exportedLog) { item in
+                    ActivityShare(items: [item.url]).presentationDetents([.medium, .large])
+                }
         }
         .sheet(isPresented: $choosing, onDismiss: { mix = .saved }) {
             YourAIPage(brain: brain, use: use) { choosing = false }

@@ -117,6 +117,9 @@ import Speech
         self.capture = capture
         history.removeAll { $0["role"] as? String == "system" }
         var greeted = false, failures = 0
+        guard !Task.isCancelled else { return }
+        // The line is open while the call is alive; close() flips this off.
+        active = true
         // Only listening needs a lasting line. If it drops, the work goes on.
         while active {
             let ears: any EarsBox = GeminiChoice.engine == .sensevoice
@@ -124,11 +127,11 @@ import Speech
             self.ears = ears
             do {
                 try await ears.open()
+                guard active, !Task.isCancelled else { ears.close(); return }
                 failures = 0
                 microphone.send = { [weak ears] in ears?.send($0) }
                 if !greeted {
                     greeted = true
-                    active = true
                     warm()
                     pump = Task { [weak self] in
                         while !Task.isCancelled {

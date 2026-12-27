@@ -89,6 +89,38 @@ enum DevLog {
         return parts.joined(separator: "\n")
     }
 
+    /// File name for an exported log: skydive-log-YYYYMMDD-HHmmss.txt
+    static func exportFileName(at date: Date = Date()) -> String {
+        lock.lock(); defer { lock.unlock() }
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyyMMdd-HHmmss"
+        return "skydive-log-\(format.string(from: date)).txt"
+    }
+
+    /// Writes the export to a temporary .txt file and returns its URL for the
+    /// system share sheet. A fresh file each time; stale copies are pruned.
+    static func exportFile() -> URL? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(exportFileName())
+        guard let data = export.data(using: .utf8) else { return nil }
+        do {
+            try data.write(to: url, options: .atomic)
+            pruneExports(keeping: url)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    private static func pruneExports(keeping current: URL) {
+        let dir = FileManager.default.temporaryDirectory
+        let old = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        let logs = old.filter { $0.lastPathComponent.hasPrefix("skydive-log-") && $0.pathExtension == "txt" && $0 != current }
+            .sorted { (($0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) >
+                      (($1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
+        for url in logs.dropFirst(2) { try? FileManager.default.removeItem(at: url) }
+    }
+
     private static func redact(_ text: String) -> String {
         // Keys and bearer tokens never reach the log.
         var out = text
@@ -122,6 +154,7 @@ struct DevConsole: View {
     @State private var report = DevLog.lastReport
     @State private var query = ""
     @State private var copied = false
+    @State private var exported: ExportItem?
 
     private var shown: [String] {
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -164,6 +197,9 @@ struct DevConsole: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     HStack {
+                        Button(L.t("Export", "导出")) { if let url = DevLog.exportFile() { exported = ExportItem(url: url) } }
+                            .accessibilityLabel(L.t("Export log", "导出日志"))
+                            .accessibilityIdentifier("devlog.export")
                         Button(copied ? L.t("Copied", "已复制") : L.t("Copy all", "复制全部")) {
                             UIPasteboard.general.string = DevLog.export
                             copied = true
@@ -181,6 +217,25 @@ struct DevConsole: View {
                 lines = DevLog.stored
                 report = DevLog.lastReport
             }
+            .sheet(item: $exported) { item in
+                ActivityShare(items: [item.url])
+                    .presentationDetents([.medium, .large])
+            }
         }
     }
+}
+
+/// Presents the system share sheet (save to Files, AirDrop, Messages…) for an
+/// exported file. Uses a plain UIActivityViewController wrapper.
+struct ActivityShare: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+struct ExportItem: Identifiable {
+    let id = UUID()
+    let url: URL
 }
