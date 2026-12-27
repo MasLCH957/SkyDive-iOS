@@ -10,7 +10,7 @@ Read this file before changing build, signing, pairing, or agent behavior. It re
 
 - Repository: `MasLCH957/SkyDive-iOS`, single `main` branch. App name: **SkyDive**, maintained by Mas (About page credits Mas).
 - Merged 2026-12-24 (`fbb2491`): free-sideload + MiniSkydive brain + legacy UI into one `main`. The old fork repository was renamed `skydive-ios-legacy`; its `free-sideload` / `miniskydive` branch status is historical and does not describe `main`.
-- Built on PallavAg/mobile-dive, JuanQuenga/skydive-ios and MiG-NJU/MiniSkydive — see [CREDITS.md](CREDITS.md). Upstream ChatGPT / OpenRouter / TestFlight instructions describe upstream, not SkyDive.
+- Built on PallavAg/mobile-dive, JuanQuenga/skydive-ios, MiG-NJU/MiniSkydive, and Freefall (walidboulanouar/freefall, macOS command vocabulary for the Skydive realtime protocol) — see [CREDITS.md](CREDITS.md). Upstream ChatGPT / OpenRouter / TestFlight instructions describe upstream, not SkyDive.
 
 ## Verified 已验证
 

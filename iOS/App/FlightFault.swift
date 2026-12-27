@@ -87,11 +87,27 @@ extension FlightFault {
         steps: [L.t("Join Wi-Fi, or turn on Airplane Mode in Control Center.", "加入 Wi-Fi，或在控制中心打开飞行模式。"),
                 L.t("Tap Try again and wait for SkyDive to connect.", "点按重试，等待 SkyDive 连接。"),
                 L.t("Turn cellular back on when asked. The session keeps working.", "按提示重新打开蜂窝网络，会话会继续工作。")]) }
-    static var notFound: Self { Self(code: 31, title: L.t("Controls aren’t running", "控制服务未运行"),
-        message: L.t("iOS isn’t offering its control service on this iPhone right now.", "iOS 目前没有在这台 iPhone 上提供控制服务。"),
-        steps: [L.t("Check that Developer Mode is on in Settings → Privacy & Security.", "检查设置 → 隐私与安全性中开发者模式是否已开启。"),
-                L.t("Join Wi-Fi.", "加入 Wi-Fi。"),
-                L.t("Restart your iPhone, unlock it and try again. A restart starts the service again.", "重启 iPhone，解锁后重试。重启会重新启动该服务。")]) }
+    static var notFound: Self { Self(code: 31, title: L.t("Restart to bring back controls", "重启以恢复控制服务"),
+        message: L.t("iOS isn’t running the service that lets SkyDive tap and type. A restart usually fixes that.", "iOS 没有运行让 SkyDive 点按和输入的控制服务。重启通常能恢复。"),
+        steps: [L.t("Restart your iPhone and unlock it.", "重启 iPhone 并解锁。"),
+                L.t("Join Wi-Fi, then try again in SkyDive.", "加入 Wi-Fi，然后在 SkyDive 中重试。"),
+                L.t("Still stuck? Turn Developer Mode off and on in Settings → Privacy & Security.", "仍不行？在设置 → 隐私与安全性中关闭再开启开发者模式。")]) }
+    static var notFoundOffline: Self { Self(code: 31, title: L.t("Join Wi-Fi and try again", "加入 Wi-Fi 后重试"),
+        message: L.t("Without Wi-Fi, iOS may not run the service that lets SkyDive tap and type.", "没有 Wi-Fi 时，iOS 可能不会运行 SkyDive 所需的控制服务。"),
+        steps: [L.t("Join a Wi-Fi network. It doesn’t need internet access, and another phone’s hotspot works.", "加入任意 Wi-Fi。无需联网，其他手机的热点也可以。"),
+                L.t("Tap Try again.", "点按重试。"),
+                L.t("Still stuck? Restart your iPhone, unlock it and try again.", "仍不行？重启 iPhone，解锁后重试。")]) }
+    static var notFoundThroughVPN: Self { Self(code: 31, title: L.t("Turn off your other VPN", "关闭其他 VPN"),
+        message: L.t("SkyDive went through your VPN and didn’t find iOS’s control service there.", "SkyDive 经过你的 VPN 后，没有找到 iOS 的控制服务。"),
+        steps: [L.t("Turn it off in its own app, and Connect On Demand too.", "在其应用中关闭，并关闭按需连接。"),
+                L.t("Tap Try again. SkyDive then uses its own local VPN.", "点按重试，SkyDive 会使用自己的本地 VPN。"),
+                L.t("Still stuck? Restart your iPhone, unlock it and try again.", "仍不行？重启 iPhone，解锁后重试。")]) }
+    static var notFoundAfterRestart: Self { Self(code: 31, title: L.t("Reset Developer Mode", "重置开发者模式"),
+        message: L.t("The restart didn’t bring back the iOS service that lets SkyDive tap and type.", "重启没有恢复 iOS 的控制服务。"),
+        steps: [L.t("Turn it off in Settings → Privacy & Security → Developer Mode. Your iPhone restarts.", "在设置 → 隐私与安全性 → 开发者模式中关闭，iPhone 会重启。"),
+                L.t("Turn it on there again. After the second restart, unlock and tap Turn On.", "再次开启。第二次重启后解锁并点按开启。"),
+                L.t("Turn off other VPNs and ad blockers, then try again.", "关闭其他 VPN 和广告拦截应用后重试。"),
+                L.t("Still stuck? Tap Details and send the report.", "仍不行？点按详情并发送报告。")]) }
     static var occupied: Self { Self(code: 32, title: L.t("Another VPN is answering", "另一个 VPN 在响应"),
         message: L.t("Something else replied at the address SkyDive uses to reach this iPhone.", "SkyDive 连接这台 iPhone 的地址上，有其他东西在响应。"),
         steps: [L.t("Disconnect other VPN, proxy and ad-blocking apps.", "断开其他 VPN、代理和广告拦截应用。"),
@@ -319,6 +335,9 @@ struct FlightFinding: Equatable, Sendable {
     var answeredForAll = false
     var localNetworkDenied = false
     var developerMode: Bool? = nil
+    var withoutWiFi = false
+    var throughVPN = false
+    var restarted = false
 }
 
 extension FlightFault {
@@ -338,9 +357,18 @@ extension FlightFault {
             if finding.cellularOnly { return .cellular }
             if finding.answeredForAll { return .occupied }
             if finding.localNetworkDenied && !finding.searched { return .localNetwork }
-            return .notFound
+            return missing(finding)
         case .developerMode: return .developerMode
         case .ready, .local, .stopped: return .internalProblem
         }
+    }
+    private static func missing(_ finding: FlightFinding) -> Self {
+        if finding.withoutWiFi { return .notFoundOffline }
+        if finding.throughVPN { return .notFoundThroughVPN }
+        if finding.restarted { return .notFoundAfterRestart }
+        var fault = Self.notFound
+        if finding.developerMode == nil { fault.steps.insert(L.t("Check that Developer Mode is on in Settings → Privacy & Security.", "检查设置 → 隐私与安全性中开发者模式是否已开启。"), at: 0) }
+        else if !finding.searched { fault.steps.insert(L.t("Tap Try again once more first.", "先点按重试一次。"), at: 0) }
+        return fault
     }
 }

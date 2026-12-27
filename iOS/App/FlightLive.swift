@@ -380,7 +380,7 @@ import AVFAudio
         try await verifyFront(id,control:connector.driver,path:path)
         if restoreData {
             path.mark("waiting-on")
-            status=L.t("Controls connected. Now turn Airplane Mode off, or Cellular Data back on, and return here.", "控制已连接。现在关闭飞行模式，或重新打开蜂窝数据，然后回到这里。")
+            status=L.t("Turn off Airplane Mode, or join Wi-Fi. Without Wi-Fi, you’ll turn it on again in a moment.", "关闭飞行模式，或加入 Wi-Fi。没有 Wi-Fi 时，稍后需要重新打开飞行模式。")
             try await waitPath(id,path:path,online:true)
             restoreData=false
             status=L.t("Verifying the connection…", "正在验证连接…")
