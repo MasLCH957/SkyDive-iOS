@@ -110,8 +110,11 @@ struct RouterSetup: Codable, Equatable, Sendable {
     /// Everything in a request but its words, picture and tools.
     func options(for hands: RouterModel) -> [String: Any] {
         var body: [String: Any] = [
-            "model": provider.model, "stream": true, "temperature": tuning.temperature ?? 0, "max_tokens": 2048, "tool_choice": "auto",
+            "model": provider.model, "stream": true, "max_tokens": 2048, "tool_choice": "auto",
         ]
+        // Kimi / Moonshot (MiniSkydive #93): fixed-temperature models reject any other
+        // value and take a top-level reasoning_effort instead of chat_template_kwargs.
+        if provider.isKimi { body["reasoning_effort"] = "low" } else { body["temperature"] = tuning.temperature ?? 0 }
         // DeepSeek-only switch; other services reject unknown fields.
         if provider.isDeepSeek { body["thinking"] = ["type": "disabled"] }
         func add(_ json: String?) {
@@ -121,6 +124,7 @@ struct RouterSetup: Codable, Equatable, Sendable {
             }
         }
         add(tuning.json)
+        if provider.isKimi { body.removeValue(forKey: "temperature") }
         body["model"] = provider.model
         body.removeValue(forKey: "provider")
         body.removeValue(forKey: "reasoning")
