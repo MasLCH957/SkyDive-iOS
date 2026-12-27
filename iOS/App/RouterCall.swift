@@ -33,6 +33,8 @@ import Speech
     var onPauseChange: ((Bool) -> Void)?
 
     private var key = ""
+    /// Learned tips shown for the current task (empty when none or switched off).
+    private var lessonBlock = ""
     /// Owner paused the call: ears closed, work cancelled, line kept.
     private(set) var paused = false
     private var capture: PhoneCapture?
@@ -505,6 +507,11 @@ import Speech
         var before = 0.0
         var kept = false, finished = false
         var lastStep = ""
+        // Declared before defer: outcome feedback for learned tips.
+        let lessonEntries = ExperienceStore.select(for: words)
+        lessonBlock = ExperienceStore.render(lessonEntries)
+        let lessonIDs = lessonEntries.map(\.id)
+        var completed = false, actedSteps = 0
         defer {
             // An interrupted task leaves dozens of failed tool turns behind; they
             // poison the next task ("tap clear" x35). Collapse this task's messages
@@ -515,6 +522,16 @@ import Speech
                 history.append(["role": "user", "content": "The owner asked: \(words)\n[Interrupted before finishing.\(lastNote)]"])
             }
             if finished, !ignored { SessionMemory.add(task: words, result: lastTold) }
+            // Learned tips earn or lose credit with how this task actually ended.
+            if finished, !ignored, !lessonIDs.isEmpty { ExperienceStore.record(lessonIDs, success: completed) }
+            lessonBlock = ""
+            // A task the owner finished is worth a short lesson; one that was
+            // interrupted has nothing to teach. Runs off the conversation, without
+            // delaying the answer, and only when there were real steps.
+            if completed, !ignored, actedSteps >= 2, ExperienceStore.enabled {
+                let goal = words, steps = actedSteps, how = lastTold
+                Task { [weak self] in await self?.learnExperience(goal: goal, steps: steps, answer: how) }
+            }
         }
         func keep() { if !kept { kept = true; history.append(request) } }
         var talked = false
@@ -523,6 +540,9 @@ import Speech
         // after a burst of fast steps, or when the actor repeats itself.
         var acted = false, burst = 0, reflections = 0
         var repeats = MiniBrain.RepeatGuard(), stuck = false
+        // Hermes empty-response guard: a completion with no text and no tool call
+        // is retried within a small budget, then reported instead of silently "Done.".
+        var emptyGuard = ModelGuards.EmptyResponseGuard()
         // Count the task once, on the first turn that actually completes: a
         // retried first request ("screen moved" / error) moves `turn` past 0,
         // and gating on `turn == 0` silently lost requests, `first` and the
@@ -537,6 +557,8 @@ import Speech
             let asked = now
             var steps = [Step](), outcomes = [Outcome](), text = "", first = 0.0
             var moved = 0.0, jumped = false, patience = 0.0, over = false
+            var finishReason = "", outputTokens: Int?
+            var runaway = ModelGuards.RunawayStreamWatch()
             func act(_ index: Int) async -> Bool {
                 guard !steps[index].done else { return true }
                 steps[index].done = true
@@ -553,13 +575,25 @@ import Speech
                 }
                 let result = await carryOut(step, words: words, first: index == 0, moved: &moved, jumped: &jumped, patience: &patience, over: &over)
                 guard !Task.isCancelled else { return false }
+                actedSteps += 1
                 outcomes.append(result)
                 return true
             }
             DevLog.add("ask turn=\(turn) history=\(history.count) steps=\(steps.count)")
             do {
                 for try await piece in try ask(history + (kept ? [] : [request]) + [picture], watch: movedRestartsTotal < 2) {
-                    if let words = piece.text { text += words }
+                    if !piece.finish.isEmpty { finishReason = piece.finish }
+                    if let tokens = piece.outputTokens { outputTokens = tokens }
+                    if let words = piece.text, !words.isEmpty {
+                        text += words
+                        // Hermes repetition guard: a reply that degenerates into one
+                        // loop is cut here instead of being read aloud forever.
+                        if runaway.feed(words) {
+                            counters["runaway", default: 0] += 1
+                            DevLog.add("reply runaway repetition cut at \(text.count) chars")
+                            break
+                        }
+                    }
                     for call in piece.calls {
                         while steps.count <= call.index { steps.append(Step()) }
                         // A new step means the one before is complete.
@@ -606,7 +640,38 @@ import Speech
             strikes = 0
             guard await gate.wait(), active, !Task.isCancelled else { return }
             keep()
-            let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            // A degenerate repetition is not an answer. Keep one line so the
+            // owner sees something sensible was cut short.
+            var said = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if ModelGuards.isRunawayRepetition(said) {
+                counters["runaway-reply", default: 0] += 1
+                let notice = L.t("The reply looped and was cut short.", "回复出现了循环，已截断。")
+                said = notice
+                text = notice
+                tell(said)
+                finished = true
+                return
+            }
+            // Hermes empty-response guard: neither words nor steps means the
+            // completion was empty, not that the task is done. Retry within the
+            // budget; if the same empty answer repeats, tell the owner plainly.
+            if steps.isEmpty, said.isEmpty {
+                let asked = "The owner says: " + words
+                if emptyGuard.record(finish: finishReason, outputTokens: outputTokens, observed: !over) {
+                    counters["empty-retry", default: 0] += 1
+                    DevLog.add("empty completion turn=\(turn) finish=\(finishReason) usages=\(outputTokens.map(String.init) ?? "none") retry=\(emptyGuard.retries)")
+                    history.append(["role": "assistant", "content": "(empty reply)"])
+                    history.append(["role": "user", "content": "That reply was empty. Answer the owner or take the next step now."])
+                    if history.count > 160 { trim() }
+                    continue
+                }
+                counters["empty-gave-up", default: 0] += 1
+                DevLog.add("empty completion turn=\(turn) finish=\(finishReason) deterministic=\(emptyGuard.deterministic)")
+                tell(L.t("The model sent an empty reply. Please try again.", "模型返回了空回复，请再试一次。"))
+                finished = true
+                return
+            }
+            emptyGuard.reset()
             timings.append(String(format: "%@: asked %.2fs after the voice, first step %.2fs, all %.2fs", steps.isEmpty ? "words" : steps.map(\.name).joined(separator: "+"),
                                   asked - quietAt, (first == 0 ? now : first) - asked, now - asked))
             if timings.count > 200 { timings.removeFirst(100) }
@@ -623,6 +688,7 @@ import Speech
                 history.append(["role": "assistant", "content": said.isEmpty ? "Done." : said])
                 if !said.isEmpty, !talked { tell(said) }
                 finished = true
+                completed = true
                 return
             }
             history.append(["role": "assistant", "content": said, "tool_calls": steps.map {
@@ -651,6 +717,7 @@ import Speech
                     if decision.taskCompleted {
                         if !talked { tell("已完成") }
                         finished = true
+                        completed = true
                         return
                     }
                     if !decision.shouldContinue {
@@ -663,7 +730,7 @@ import Speech
                 }
             }
             // An answer ends the request. A word on the way, sent with other steps, doesn't.
-            if over, moved == 0, !reflectContinue { finished = true; return }
+            if over, moved == 0, !reflectContinue { finished = true; completed = talked || ignored; return }
             if moved > 0 {
                 onStep?(outcomes.allSatisfy(\.ok) ? .success : .failed)
                 // The model needs about a second, and a screen that is still moving
@@ -675,6 +742,39 @@ import Speech
         }
         finished = true
         tell(L.t("That took too many steps, so I stopped.", "步骤太多了，我停下来了。"))
+    }
+    /// One short, side-effect-free completion asks the configured model what
+    /// was generalizable about a task that just worked. The reply becomes an
+    /// ExperienceStore entry (cue, lesson, evidence) or nothing. The model
+    /// never edits tools, prompts or safety rules here; only an advisory note.
+    private func learnExperience(goal: String, steps: Int, answer: String) async {
+        guard active, !Task.isCancelled, let chat = setup.provider.chatURL else { return }
+        let prompt = """
+        [LEARN] You just finished a task for the owner of this iPhone: \(goal.prefix(200)) (took \(steps) actions; final answer: \(answer.prefix(160))).
+        If and only if there is ONE concise, generalizable lesson that would help a future similar task (which app it involves and how to do it there), answer with a single JSON object and nothing else:
+        {"cue":"short situation, e.g. '发送微信消息' or '设置中关闭通知'","lesson":"one sentence of what to do","evidence":"which part showed it worked, a few words"}
+        Otherwise answer {"cue":"","lesson":"","evidence":""}.
+        Never include passwords, codes, personal data or opinions about the owner.
+        """
+        var body = setup.body([["role": "user", "content": prompt]], hands: hands, folds: capture?.pose?.folds == true, lessons: "")
+        body.removeValue(forKey: "tools")
+        body.removeValue(forKey: "tool_choice")
+        body["stream"] = false
+        body["max_tokens"] = 200
+        // A learning call never carries a picture.
+        var request = URLRequest(url: chat, timeoutInterval: 18)
+        request.httpMethod = "POST"
+        request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let (data, response) = try? await http.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let answer = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let content = ((answer["choices"] as? [[String: Any]])?.first?["message"] as? [String: Any])?["content"] as? String,
+              let parsed = ExperienceStore.parse(content) else { return }
+        guard active, !Task.isCancelled else { return }
+        let learned = ExperienceStore.add(cue: parsed.cue, lesson: parsed.lesson, evidence: parsed.evidence)
+        DevLog.add("experience learned=\(learned) cue=\(String(parsed.cue.prefix(24)))")
     }
     /// Old requests go first, and a result never without its step.
     private func trim() {
@@ -713,7 +813,7 @@ import Speech
         } else {
             messages = history + [asked]
         }
-        var body = setup.body(messages, hands: hands, folds: capture?.pose?.folds == true)
+        var body = setup.body(messages, hands: hands, folds: capture?.pose?.folds == true, lessons: "")
         // body() prepends the full manual and memory as its system message;
         // the slim call replaces that with exactly the three messages above.
         if slim { body["messages"] = messages }
@@ -1308,7 +1408,7 @@ import Speech
         Return a SINGLE valid JSON object ONLY: {"remind": true/false, "text": "one short sentence in the owner's language, only if remind is true"}
         """
         var body = setup.body(history + [["role": "user", "content": prompt], picture],
-                              hands: hands, folds: capture?.pose?.folds == true)
+                              hands: hands, folds: capture?.pose?.folds == true, lessons: "")
         body.removeValue(forKey: "tools")
         body.removeValue(forKey: "tool_choice")
         body["stream"] = false
@@ -1379,7 +1479,15 @@ import Speech
 
     // MARK: Model
 
-    private struct Piece { struct Call { let index: Int; let id: String?; let name: String?; let arguments: String? }; var text: String?; var calls = [Call]() }
+    private struct Piece {
+        struct Call { let index: Int; let id: String?; let name: String?; let arguments: String? }
+        var text: String?
+        var calls = [Call]()
+        /// "stop", "length", "tool_calls"… as the provider reported it.
+        var finish = ""
+        /// completion_tokens when the provider sent usage, else nil.
+        var outputTokens: Int?
+    }
 
     private(set) var spent = 0.0
 
@@ -1395,7 +1503,7 @@ import Speech
         request.setValue("Bearer " + key, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.networkServiceType = .responsiveData
-        request.httpBody = try JSONSerialization.data(withJSONObject: setup.body(messages, hands: hands, folds: capture?.pose?.folds == true))
+        request.httpBody = try JSONSerialization.data(withJSONObject: setup.body(messages, hands: hands, folds: capture?.pose?.folds == true, lessons: lessonBlock))
         let looked = seen, started = now, sent = request
         let headersSeen = LockedFlag()
         return AsyncThrowingStream { feed in
@@ -1417,19 +1525,33 @@ import Speech
                         guard line.hasPrefix("data: "), line != "data: [DONE]",
                               let event = (try? JSONSerialization.jsonObject(with: Data(line.dropFirst(6).utf8))) as? [String: Any] else { continue }
                         if let error = event["error"] as? [String: Any] { throw Refusal(status: error["code"] as? Int ?? 500, name: self?.setup.provider.name ?? L.t("The provider", "提供商")) }
+                        var finish = ""
+                        var outputTokens: Int?
                         if let usage = event["usage"] as? [String: Any] {
                             if let cost = usage["cost"] as? Double { self?.spent += cost }
                             if let self { _ = UsageLedger.record(model: self.hands.name, usage: usage) }
+                            outputTokens = (usage["completion_tokens"] as? NSNumber)?.intValue
+                            if let reason = event["finish_reason"] as? String, !reason.isEmpty { finish = reason }
                         }
-                        let delta = ((event["choices"] as? [[String: Any]])?.first?["delta"]) as? [String: Any]
+                        let choice = (event["choices"] as? [[String: Any]])?.first
+                        let delta = choice?["delta"] as? [String: Any]
+                        if let reason = choice?["finish_reason"] as? String, !reason.isEmpty { finish = reason }
                         var piece = Piece(text: delta?["content"] as? String)
                         let thinking = delta?["reasoning_content"] as? String
                         piece.calls = (delta?["tool_calls"] as? [[String: Any]] ?? []).map {
                             let function = $0["function"] as? [String: Any]
                             return .init(index: $0["index"] as? Int ?? 0, id: $0["id"] as? String, name: function?["name"] as? String, arguments: function?["arguments"] as? String)
                         }
-                        if !piece.calls.isEmpty || piece.text?.isEmpty == false || thinking?.isEmpty == false { chosen = true }
-                        feed.yield(piece)
+                        let worth = !piece.calls.isEmpty || piece.text?.isEmpty == false || thinking?.isEmpty == false
+                        // A final event may carry only finish_reason, or a usage-only chunk
+                        // after it. Pass both along so the caller can tell a real reply
+                        // from an empty completion or a truncated one.
+                        if worth || outputTokens != nil || !finish.isEmpty {
+                            if worth { chosen = true }
+                            piece.finish = finish
+                            piece.outputTokens = outputTokens
+                            feed.yield(piece)
+                        }
                     }
                     feed.finish()
                 } catch { feed.finish(throwing: error) }

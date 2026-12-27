@@ -9,14 +9,28 @@ extension RouterSetup {
         return hands
     }
     /// A whole request, the same for a call and for the test below.
-    func body(_ messages: [[String: Any]], hands: RouterModel, folds: Bool) -> [String: Any] {
+    func body(_ messages: [[String: Any]], hands: RouterModel, folds: Bool, lessons: String? = nil) -> [String: Any] {
         var body = options(for: hands)
         let more = tuning.words?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        body["messages"] = [["role": "system", "content": PhoneMove.manual(pixels: hands.pixels, folds: folds) + SessionMemory.prompt + (more.isEmpty ? "" : "\nThe owner added: " + more)]] + messages
+        // Learned tips are advisory notes only (see ExperienceStore): they sit
+        // after the owner's own words and never replace the manual or safety rules.
+        let lessons = lessons ?? ExperienceStore.prompt(for: Self.requestText(in: messages))
+        body["messages"] = [["role": "system", "content": PhoneMove.manual(pixels: hands.pixels, folds: folds) + SessionMemory.prompt + lessons + (more.isEmpty ? "" : "\nThe owner added: " + more)]] + messages
         body["tools"] = PhoneMove.tools(pixels: hands.pixels, chains: hands.chains == true).map { tool -> [String: Any] in
             ["type": "function", "function": tool.filter { $0.key != "type" }]
         }
         return body
+    }
+    /// The newest words the owner said, for matching learned tips to this request.
+    static func requestText(in messages: [[String: Any]]) -> String {
+        for message in messages.reversed() where message["role"] as? String == "user" {
+            if let text = message["content"] as? String, !text.isEmpty { return text }
+            if let parts = message["content"] as? [[String: Any]] {
+                let text = parts.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }.joined(separator: " ")
+                if !text.isEmpty { return text }
+            }
+        }
+        return ""
     }
 }
 

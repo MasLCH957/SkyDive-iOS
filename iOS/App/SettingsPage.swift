@@ -700,6 +700,7 @@ private struct SettingsRecording: View {
 private struct SettingsAssistant: View {
     @AppStorage(MarkChoice.key) private var marks = false
     @AppStorage(SessionMemory.switchKey) private var remembers = true
+    @AppStorage(ExperienceStore.switchKey) private var learns = true
     @AppStorage(ProactiveChoice.key) private var proactive = false
     @AppStorage(SensitiveGate.key) private var sensitiveGate = false
     @AppStorage(VisionTools.anchorsKey) private var ocrAnchors = false
@@ -708,10 +709,11 @@ private struct SettingsAssistant: View {
     @AppStorage("flight.usage.budgetEnabled") private var budget = false
     @AppStorage(BringBack.key) private var bringBack = false
     @State private var entries = SessionMemory.entries
+    @State private var lessons = ExperienceStore.entries
     @State private var clearing = false
     var body: some View {
         FlightSection(title: L.key("Assistant", "助手"),
-            footer: L.key("Marked screenshots draw a faint coordinate grid and your last tap on the picture sent to the model only. Memory keeps short task summaries on this phone (never screenshots, keys or codes) so later calls remember your apps. Proactive watching checks big screen changes while idle — each check is a paid model request with a screenshot, at most six an hour.", "标记截图只在发给模型的图片上画淡淡的坐标网格和你上次的点按位置。记忆在本机保存简短的任务摘要（绝不保存截图、密钥或验证码），让之后的通话记得你的应用。主动提醒在空闲时检查屏幕的大变化——每次检查都是一次带截图的付费模型请求，每小时最多六次。")) {
+            footer: L.key("Marked screenshots draw a faint coordinate grid and your last tap on the picture sent to the model only. Memory keeps short task summaries on this phone (never screenshots, keys or codes) so later calls remember your apps. Proactive watching checks big screen changes while idle — each check is a paid model request with a screenshot, at most six an hour. Learning from finished tasks makes one small paid text call after a task took two or more steps, and keeps only a short cue, lesson and evidence on this phone — never tools, system prompts or safety rules.", "标记截图只在发给模型的图片上画淡淡的坐标网格和你上次的点按位置。记忆在本机保存简短的任务摘要（绝不保存截图、密钥或验证码），让之后的通话记得你的应用。主动提醒在空闲时检查屏幕的大变化——每次检查都是一次带截图的付费模型请求，每小时最多六次。从已完成任务学习会在任务执行了两步以上后发起一次小的付费纯文本调用，只在本机保留简短的适用场景、经验与环境证据——绝不改动工具、系统提示或安全规则。")) {
             Switch(title: L.key("Mark screenshots", "标记截图"), note: L.key("Grid and last tap, for the model only", "网格与上次点按，仅给模型看"),
                 icon: "grid", hue: .sky, on: $marks)
                 .accessibilityIdentifier("flight.mark")
@@ -731,6 +733,38 @@ private struct SettingsAssistant: View {
                         .accessibilityIdentifier("flight.memory.clear")
                 } label: {
                     FlightRow(title: L.key("Saved summaries", "已保存摘要"), note: L.key("\(entries.count) kept, newest first", "保留 \(entries.count) 条，最新在前"), icon: "list.bullet", hue: .lilac)
+                }
+                .disclosureGroupStyle(FlightDisclosure())
+            }
+            Switch(title: L.key("Learn from finished tasks", "从已完成任务学习"), note: L.key("Keep short tips on this phone; one paid text call per finished task", "在本机保存简短经验；每个完成的任务一次付费文本调用"),
+                icon: "sparkles", hue: .lilac, on: $learns)
+                .accessibilityIdentifier("flight.experience")
+            if learns && !lessons.isEmpty {
+                DisclosureGroup {
+                    ForEach(lessons.reversed()) { entry in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(verbatim: entry.lesson).font(.footnote)
+                                .foregroundStyle(FlightPalette.detail)
+                            Text(verbatim: "\(entry.cue) · ✓\(entry.wins) ✗\(entry.misses)").font(.caption2)
+                                .foregroundStyle(FlightPalette.detail)
+                            Button(L.t("Forget this", "删除这条")) {
+                                ExperienceStore.remove(entry.id)
+                                lessons = ExperienceStore.entries
+                            }
+                            .font(.caption.weight(.semibold))
+                            .accessibilityIdentifier("flight.experience.forget")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 2)
+                    }
+                    Button(L.t("Clear learned tips", "清除学到的经验"), role: .destructive) {
+                        ExperienceStore.clear()
+                        lessons = []
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .accessibilityIdentifier("flight.experience.clear")
+                } label: {
+                    FlightRow(title: L.key("Learned tips", "已学到的经验"), note: L.key("\(lessons.count) kept, newest first", "保留 \(lessons.count) 条，最新在前"), icon: "lightbulb", hue: .lilac)
                 }
                 .disclosureGroupStyle(FlightDisclosure())
             }
@@ -766,6 +800,7 @@ private struct SettingsAssistant: View {
         }
         .onAppear {
             entries = SessionMemory.entries
+            lessons = ExperienceStore.entries
             // Pulls a pre-v2 safety-gate choice into the new key so the
             // switch shows the migrated value instead of a silent "off".
             sensitiveGate = SensitiveGate.enabled

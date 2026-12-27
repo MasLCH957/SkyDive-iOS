@@ -81,9 +81,15 @@ import NaturalLanguage
         guard SpeechChoice.aloud else { return }
         prepare()
         guard engine?.isRunning == true else { onSpoken?("no sound from behind another app"); return }
-        // An answer that grew carries on. A new one replaces the old.
-        let more = speaking && !voiced.isEmpty && text.hasPrefix(voiced)
-        let words = (more ? String(text.dropFirst(voiced.count)) : text).trimmingCharacters(in: .whitespacesAndNewlines)
+        // Hermes TTS normalisation (VoiceScript): Markdown markers, URLs, code
+        // fences, bullets and emoji are meant for the eye, not for the ear.
+        // Echo filtering still works on Skydive's raw words, which are the same
+        // words with the formatting stripped.
+        let spoken = VoiceScript.speakable(text)
+        // An answer that grew carries on. A new one replaces the old. Compare
+        // against the cleaned prefix so a growing formatted reply keeps reading.
+        let more = speaking && !voiced.isEmpty && spoken.hasPrefix(voiced)
+        let words = (more ? String(spoken.dropFirst(voiced.count)) : spoken).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !words.isEmpty else { return }
         turn?.cancel()
         if !more { hush() }
@@ -102,7 +108,7 @@ import NaturalLanguage
                 utterance.voice = voice(for: language)
                 synthesizer.speak(utterance)
             }
-            voiced = text
+            voiced = spoken.trimmingCharacters(in: .whitespacesAndNewlines)
             // Longer than any voice needs, in case one never says it is done.
             let limit = max(until, now + 3 + 0.3 * Double(text.count))
             repeat { do { try await Task.sleep(for: .milliseconds(80)) } catch { return } }
