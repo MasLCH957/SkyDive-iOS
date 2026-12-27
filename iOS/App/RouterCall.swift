@@ -686,14 +686,22 @@ import Speech
     private func reflect(goal: String, lastAction: String) async -> MiniBrain.Decision? {
         guard active, !Task.isCancelled, let picture = await picture() else { return nil }
         let prompt: String = MiniBrain.reflectPrompt(goal: goal, lastAction: lastAction)
-        let asked: [String: Any] = ["role": "user", "content": prompt]
         let slim: Bool = ReflectChoice.enabled
+        // MiniSkydive #105: strict chat templates reject two user turns in a row, so
+        // the verifier prompt and its screenshot ride in the same user message.
+        var asked: [String: Any] = picture
+        if var content = picture["content"] as? [[String: Any]] {
+            content.insert(["type": "text", "text": prompt], at: 0)
+            asked["content"] = content
+        } else {
+            asked = ["role": "user", "content": prompt]
+        }
         let messages: [[String: Any]]
         if slim {
             let system: [String: Any] = ["role": "system", "content": Self.reflectSystem]
-            messages = [system, asked, picture]
+            messages = [system, asked]
         } else {
-            messages = history + [asked, picture]
+            messages = history + [asked]
         }
         var body = setup.body(messages, hands: hands, folds: capture?.pose?.folds == true)
         // body() prepends the full manual and memory as its system message;

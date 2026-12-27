@@ -37,6 +37,13 @@ struct APIProvider: Codable, Identifiable, Equatable, Sendable {
     static let presets = [deepseek, openai, openrouter]
 
     var isDeepSeek: Bool { kind == .deepseek }
+    /// Kimi / Moonshot endpoints ignore chat_template_kwargs and some models reject
+    /// any temperature other than 1; they take a top-level reasoning_effort instead.
+    var isKimi: Bool {
+        let host = (URL(string: root)?.host ?? "").lowercased()
+        let known = ["api.kimi.com", "api.kimi.ai", "api.moonshot.cn", "api.moonshot.ai"]
+        return known.contains(host) || host.contains("kimi") || host.contains("moonshot")
+    }
     /// Base with no trailing slash, so paths can be appended plainly.
     /// A base may already end in /v1 (OpenAI, OpenRouter) or not (DeepSeek).
     var root: String {
