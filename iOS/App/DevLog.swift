@@ -116,8 +116,8 @@ enum DevLog {
         let dir = FileManager.default.temporaryDirectory
         let old = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
         let logs = old.filter { $0.lastPathComponent.hasPrefix("skydive-log-") && $0.pathExtension == "txt" && $0 != current }
-            .sorted { (($0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) >
-                      (($1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
+            .sorted { ((try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) >
+                      ((try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast) }
         for url in logs.dropFirst(2) { try? FileManager.default.removeItem(at: url) }
     }
 
