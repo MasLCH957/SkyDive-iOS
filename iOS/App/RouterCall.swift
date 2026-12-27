@@ -374,6 +374,16 @@ import Speech
     private var spoken = [(words: Set<String>, until: Double)]()
     private func echoes(_ heard: String) -> Bool {
         spoken.removeAll { $0.until < now }
+        // Freefall (live/echo.py): an utterance that is a stop word, or a
+        // short yes/no answer, is never an echo — a spoken "停" / "stop"
+        // must always reach the agent even while TTS is reading a question
+        // that itself contains "停" or "取消".
+        let flat = Self.plain(heard)
+        if Self.answerPhrase(heard) != nil { return false }
+        if !flat.isEmpty {
+            let stripped = flat.replacingOccurrences(of: " ", with: "")
+            if MiniBrain.isStopPhrase(stripped) || MiniBrain.isResumePhrase(stripped) { return false }
+        }
         let words = Self.words(heard)
         // One token ("停", "继续") is never treated as echo.
         guard words.count >= 2 else { return false }

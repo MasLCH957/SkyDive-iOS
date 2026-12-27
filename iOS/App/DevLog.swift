@@ -121,10 +121,17 @@ enum DevLog {
         for url in logs.dropFirst(2) { try? FileManager.default.removeItem(at: url) }
     }
 
+    /// Sensitive values are replaced with *** before a line is stored.
+    /// Patterns follow Freefall's redact.py: common key prefixes, Bearer and
+    /// other auth schemes, and URL credentials (proto://user:pass@host).
     private static func redact(_ text: String) -> String {
-        // Keys and bearer tokens never reach the log.
         var out = text
-        for marker in ["sk-", "sk_", "AIza", "gsk_", "Bearer "] {
+        // URL credentials: scheme://user:password@host -> scheme://***@host
+        if let regex = try? NSRegularExpression(pattern: "(://)([^/\\s@]+)@") {
+            let range = NSRange(out.startIndex..<out.endIndex, in: out)
+            out = regex.stringByReplacingMatches(in: out, range: range, withTemplate: "$1***@")
+        }
+        for marker in ["sk-", "sk_", "AIza", "gsk_", "Bearer ", "Token ", "ApiKey ", "API-Key ", "Basic ", "x-api-key: ", "X-Api-Key: "] {
             var offset = 0
             while offset < out.count {
                 guard let start = out.index(out.startIndex, offsetBy: offset, limitedBy: out.endIndex),
