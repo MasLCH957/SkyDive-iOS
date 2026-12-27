@@ -11,6 +11,8 @@ SkyDive is maintained by **Mas (MasLCH957)** and builds on these open-source pro
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) | Microsoft | Inference runtime under sherpa-onnx (via csukuangfj/onnxruntime-libs 1.32.0) | MIT |
 | [MiniSkydive](https://github.com/MiG-NJU/MiniSkydive) | MiG-NJU (Nanjing University) | Agent discipline: reflection check, anti-loop guard, Chinese stop/instant commands | Apache-2.0 |
 | [Freefall](https://github.com/walidboulanouar/freefall) | Walid Boulanouar | The macOS command vocabulary used by the ChatGPT / OpenAI Skydive realtime protocol (mouse motion mapped to touch coordinates, `command_extensions`, `drawing`, `previews`, `client_action_freshness`; see `iOS/App/GlideAccount.swift`) | MIT |
+| [Hermes-agent](https://github.com/NousResearch/Hermes-agent) | Nous Research | Model-output guards: reply repetition cutoff, empty-response retry, and Markdown cleanup before text-to-speech (iOS/App/ModelGuards.swift) | MIT |
+| [harness2](https://github.com/google-research/harness2) | Google Research | Experience-memory shape (cue, lesson, evidence) and success/miss feedback for learned notes (iOS/App/ExperienceStore.swift) | Apache-2.0 |
 
 Third-party components (WebRTC, VoiceGlowKit, RoamRun, iphone-control, idevice,
 Instrument Sans, and others) keep their own licenses; see `NOTICE`,
